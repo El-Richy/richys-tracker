@@ -28,3 +28,16 @@ dist-ssr
 .commandcode/
 odd/
 skills-lock.json
+
+# Release build outputs and local session notes (added during consolidation)
+android/app/release/
+sessions/
+
+# Secrets / signing
+.env.*
+!.env.example
+*.jks
+*.keystore
+keystore.properties
+*.pem
+*.p12
