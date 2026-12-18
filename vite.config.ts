@@ -4,7 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 export default defineConfig({
   // Android (`npm run android`) must keep base '/'. Pages sets GITHUB_PAGES=true.
-  base: process.env.GITHUB_PAGES === 'true' ? '/Richys-Tracker/' : '/',
+  base: process.env.GITHUB_PAGES === 'true' ? '/richys-tracker/' : '/',
   plugins: [
     react(),
     VitePWA({
