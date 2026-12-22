@@ -56,7 +56,7 @@ MIT. Ver [LICENSE](LICENSE).
 
 Estado: **terminado (v1 congelada)**, publicado en la PWA de arriba.
 
-- Rama remota `release/v1-publish-fixes`: ya está fusionada a `main`; se puede borrar (lo decide Sebas).
+- Ramas remotas: solo `main` (la rama fusionada `release/v1-publish-fixes` se borró el 22 dic 2026).
 - `npm audit` de las herramientas de build, `USE_EXACT_ALARM` si se publica en Play y las versiones 4 y 5 de Dexie: ver `KNOWN_ISSUES.md`.
 - Un aviso de `react-hooks/exhaustive-deps` en el lint (sin errores).
 
