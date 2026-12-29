@@ -72,7 +72,10 @@ final class ReminderStore {
         if (!scheduleAlarm(context, id, reminder)) delete(context, id);
     }
 
-    /** Android borra las alarmas al apagarse. Las de una sola vez que se perdieron avisan ahora. */
+    /**
+     * Android borra las alarmas al apagarse, y al cambiar de zona horaria conservan la hora de la
+     * anterior: se programan de nuevo. Las de una sola vez que se perdieron avisan ahora.
+     */
     static void restoreAll(Context context) {
         for (String key : prefs(context).getAll().keySet()) {
             JSONObject reminder = read(context, key);
@@ -82,6 +85,7 @@ final class ReminderStore {
             if (reminder.optBoolean("late")) {
                 show(context, id, reminder.optString("title"), reminder.optString("body"));
             }
+            cancelAlarm(context, key);
             delete(context, id);
         }
     }

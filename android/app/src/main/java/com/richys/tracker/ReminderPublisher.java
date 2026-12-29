@@ -10,6 +10,7 @@ public class ReminderPublisher extends BroadcastReceiver {
         if (intent == null) return;
         String action = intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)
+            || Intent.ACTION_TIMEZONE_CHANGED.equals(action)
             || "android.intent.action.QUICKBOOT_POWERON".equals(action)) {
             ReminderStore.restoreAll(context);
             return;
