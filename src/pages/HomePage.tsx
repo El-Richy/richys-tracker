@@ -196,7 +196,10 @@ export function HomePage({ onNavigate }: HomePageProps) {
                     </span>
                     <button
                       onClick={() => toggleCheck(habit.id)}
-                      className={`w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${
+                      role="checkbox"
+                      aria-checked={isChecked}
+                      aria-label={habit.nombre}
+                      className={`tap-area w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${
                         isChecked
                           ? 'bg-accent border-accent text-white'
                           : 'border-border hover:border-accent/50'
@@ -236,14 +239,18 @@ export function HomePage({ onNavigate }: HomePageProps) {
           ) : (
             visibleTasks.map(task => (
               <div key={task.id} className="bg-bg-card border border-border p-4 rounded-xl flex items-center gap-3 active:scale-[0.98] transition-transform">
-                <div
+                <button
+                  type="button"
                   onClick={(e) => { e.stopPropagation(); toggleTask(task.id); }}
-                  className={`w-5 h-5 rounded border-2 flex items-center justify-center cursor-pointer flex-shrink-0 transition-all ${
+                  role="checkbox"
+                  aria-checked={task.completada}
+                  aria-label={task.titulo}
+                  className={`tap-area w-6 h-6 rounded border-2 flex items-center justify-center cursor-pointer flex-shrink-0 transition-all ${
                     task.prioridad === 'alta' ? 'border-danger/50 bg-danger/5' : 'border-accent/50'
                   }`}
                 >
                   {task.completada && <span className="text-accent text-xs">✓</span>}
-                </div>
+                </button>
 
                 <div className="flex-1 min-w-0" onClick={() => onNavigate('tasks')}>
                   <p className="text-sm font-medium text-text-primary truncate">

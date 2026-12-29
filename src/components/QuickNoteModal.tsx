@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { confirmDiscard, useUnsaved } from '../lib/unsaved';
 
 interface QuickNoteModalProps {
   onSubmit: (data: { titulo?: string; texto: string }) => void;
@@ -10,6 +11,12 @@ export function QuickNoteModal({ onSubmit, onClose }: QuickNoteModalProps) {
   const [titulo, setTitulo] = useState('');
   const [texto, setTexto] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  useUnsaved([titulo, texto]);
+
+  function close() {
+    if (confirmDiscard()) onClose();
+  }
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -31,7 +38,7 @@ export function QuickNoteModal({ onSubmit, onClose }: QuickNoteModalProps) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        onClick={onClose}
+        onClick={close}
       >
         <motion.div
           className="bg-bg-card w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl max-h-[90vh] overflow-y-auto border border-border flex flex-col shadow-2xl"
@@ -48,7 +55,7 @@ export function QuickNoteModal({ onSubmit, onClose }: QuickNoteModalProps) {
               </div>
               <button 
                 type="button" 
-                onClick={onClose} 
+                onClick={close} 
                 className="text-text-secondary hover:text-white p-2 bg-bg-elevated rounded-full transition-colors"
               >✕</button>
             </div>

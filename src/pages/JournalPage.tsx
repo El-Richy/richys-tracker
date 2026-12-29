@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useJournal } from '../hooks/useJournal';
+import { useToday } from '../hooks/useToday';
+import { ConfirmationDialog } from '../components/ConfirmationDialog';
 import { JournalCard } from '../components/JournalCard';
 import { JournalForm, type JournalFormData } from '../components/JournalForm';
 import { JournalDetailModal } from '../components/JournalDetailModal';
@@ -25,9 +27,12 @@ export function JournalPage({ filter, onFilterChange }: JournalPageProps) {
     incrustarNotaEnJournal,
   } = useJournal();
 
+  const hoyStr = useToday();
+
   const [showForm, setShowForm] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState<JournalEntry | null>(null);
   const [editingEntry, setEditingEntry] = useState<JournalEntry | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [showQuickNoteForm, setShowQuickNoteForm] = useState(false);
 
   useEffect(() => {
@@ -71,7 +76,6 @@ export function JournalPage({ filter, onFilterChange }: JournalPageProps) {
   const sortedDates = Object.keys(groupedEntries).sort((a, b) => b.localeCompare(a));
 
   function getDayLabel(dateStr: string) {
-    const hoyStr = getLocalDateStr();
     const ayerDate = new Date();
     ayerDate.setDate(ayerDate.getDate() - 1);
     const ayerStr = getLocalDateStr(ayerDate);
@@ -156,7 +160,7 @@ export function JournalPage({ filter, onFilterChange }: JournalPageProps) {
                       index={i}
                       deferOffscreen={dateIndex > 0 || i > 0}
                       entry={entry}
-                      onDelete={() => deleteEntry(entry.id)}
+                      onDelete={() => setDeletingId(entry.id)}
                       onEdit={() => {
                         setEditingEntry(entry);
                         setShowForm(true);
@@ -206,6 +210,17 @@ export function JournalPage({ filter, onFilterChange }: JournalPageProps) {
           onClose={() => setShowQuickNoteForm(false)}
         />
       )}
+
+      <ConfirmationDialog
+        open={deletingId !== null}
+        title="¿Eliminar entrada?"
+        message="Esta acción no se puede deshacer."
+        onConfirm={() => {
+          if (deletingId) void deleteEntry(deletingId);
+          setDeletingId(null);
+        }}
+        onCancel={() => setDeletingId(null)}
+      />
 
       {/* Modal Detalle */}
       {selectedEntry && (

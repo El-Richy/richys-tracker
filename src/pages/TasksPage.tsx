@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useTasks } from '../hooks/useTasks';
+import { useToday } from '../hooks/useToday';
 import { TaskCard } from '../components/TaskCard';
 import { TaskForm, type TaskFormData } from '../components/TaskForm';
 import type { Task } from '../types';
@@ -18,6 +19,8 @@ export function TasksPage() {
     addSubtask,
     loadTasks,
   } = useTasks();
+
+  useToday(); // «Vencida» depende del día.
 
   const [showForm, setShowForm] = useState(false);
   const [editingTask, setEditingTask] = useState<Task | null>(null);

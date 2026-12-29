@@ -5,23 +5,6 @@ import { db } from '../db';
 import type { JournalEntry } from '../types';
 import { generateId } from '../utils/idUtils';
 
-async function comprimirImagen(base64: string): Promise<string> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const canvas = document.createElement('canvas');
-      const maxSize = 1200;
-      let w = img.width, h = img.height;
-      if (w > maxSize) { h = (h * maxSize) / w; w = maxSize; }
-      if (h > maxSize) { w = (w * maxSize) / h; h = maxSize; }
-      canvas.width = w; canvas.height = h;
-      canvas.getContext('2d')!.drawImage(img, 0, 0, w, h);
-      resolve(canvas.toDataURL('image/jpeg', 0.8));
-    };
-    img.src = base64;
-  });
-}
-
 export function useJournal() {
   const {
     entries,
@@ -57,17 +40,13 @@ export function useJournal() {
   const createEntry = useCallback(async (data: Pick<JournalEntry, 'titulo' | 'texto' | 'estadoAnimo' | 'fotos'>) => {
     if (!user) return;
 
-    const fotosComprimidas = await Promise.all(
-      data.fotos.map(f => comprimirImagen(f))
-    );
-
     const entry: JournalEntry = {
       id: generateId(),
       userId: user.id,
       titulo: data.titulo,
       texto: data.texto,
       estadoAnimo: data.estadoAnimo,
-      fotos: fotosComprimidas,
+      fotos: data.fotos,
       creadoEn: new Date().toISOString(),
       tipo: data.estadoAnimo ? 'journal' : 'note',
     };
@@ -100,15 +79,8 @@ export function useJournal() {
   const editEntry = useCallback(async (id: string, data: Partial<JournalEntry>) => {
     if (!user) return;
 
-    const updates: Partial<JournalEntry> = { ...data };
-    if (data.fotos) {
-      updates.fotos = await Promise.all(
-        data.fotos.map(async (f) => (f.startsWith('data:image') ? await comprimirImagen(f) : f))
-      );
-    }
-
-    await db.journalEntries.update(id, updates);
-    updateEntryInStore(id, updates);
+    await db.journalEntries.update(id, data);
+    updateEntryInStore(id, data);
   }, [user, updateEntryInStore]);
 
   const getRecuerdoDeHoy = useCallback(() => {
@@ -141,7 +113,6 @@ export function useJournal() {
     deleteEntry,
     loadEntries,
     getRecuerdoDeHoy,
-    comprimirImagen,
     incrustarNotaEnJournal,
   };
 }

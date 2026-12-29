@@ -2,6 +2,8 @@ import { useState, useRef, useEffect, type ChangeEvent, type FormEvent } from 'r
 import { motion, AnimatePresence } from 'framer-motion';
 import type { JournalEntry } from '../types';
 import { saveJpegToGallery } from '../lib/gallery';
+import { comprimirImagen } from '../lib/images';
+import { confirmDiscard, useUnsaved } from '../lib/unsaved';
 
 interface JournalFormProps {
   onSubmit: (data: JournalFormData) => void;
@@ -42,6 +44,9 @@ export function JournalForm({
   const [isProcessing, setIsProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // De las fotos basta el largo: comparar varios MB en cada tecla sería lento.
+  useUnsaved([titulo, texto, estadoAnimo, fotos.map((foto) => foto.length)]);
+
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
 
@@ -51,21 +56,8 @@ export function JournalForm({
     }
   }, [autoOpenCamera]);
 
-  async function comprimirImagen(base64: string): Promise<string> {
-    return new Promise((resolve) => {
-      const img = new Image();
-      img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const maxSize = 1200; // Un poco más de calidad
-        let w = img.width, h = img.height;
-        if (w > maxSize) { h = (h * maxSize) / w; w = maxSize; }
-        if (h > maxSize) { w = (w * maxSize) / h; h = maxSize; }
-        canvas.width = w; canvas.height = h;
-        canvas.getContext('2d')!.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
-      };
-      img.src = base64;
-    });
+  function close() {
+    if (confirmDiscard()) onClose();
   }
 
   async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
@@ -79,18 +71,12 @@ export function JournalForm({
     
     for (const file of Array.from(files)) {
       try {
-        const reader = new FileReader();
-        const base64 = await new Promise<string>((resolve) => {
-          reader.onload = () => resolve(reader.result as string);
-          reader.readAsDataURL(file);
-        });
-        
-        const comprimida = await comprimirImagen(base64);
+        const comprimida = await comprimirImagen(file);
         newFotos.push(comprimida);
         void saveJpegToGallery(comprimida);
       } catch (err) {
         console.error('Error procesando imagen:', err);
-        setError('Error al procesar una de las imágenes.');
+        setError('No se pudo leer una de las fotos. Prueba con otra.');
       }
     }
 
@@ -126,7 +112,7 @@ export function JournalForm({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        onClick={onClose}
+        onClick={close}
       >
         <motion.div
           className="bg-bg-card w-full sm:max-w-md sm:rounded-2xl rounded-t-2xl max-h-[95vh] overflow-y-auto border border-border flex flex-col"
@@ -140,7 +126,7 @@ export function JournalForm({
               <h2 className="text-xl font-extrabold text-white">
                 {initialData ? 'Editar Recuerdo ✏️' : 'Crear Recuerdo 📓'}
               </h2>
-              <button type="button" onClick={onClose} className="text-text-secondary hover:text-white p-2">✕</button>
+              <button type="button" onClick={close} className="text-text-secondary hover:text-white p-2">✕</button>
             </div>
 
             {/* 1. Selector de ánimo */}
@@ -158,7 +144,7 @@ export function JournalForm({
                      }}
                      className="text-[10px] text-accent font-bold"
                    >
-                     REMOVER ÁNIMO
+                     QUITAR ÁNIMO
                    </button>
                 )}
               </div>
@@ -202,7 +188,8 @@ export function JournalForm({
                     <button
                       type="button"
                       onClick={() => removeFoto(idx)}
-                      className="absolute top-1 right-1 bg-black/70 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs opacity-0 group-hover:opacity-100 transition-opacity"
+                      aria-label="Quitar foto"
+                      className="absolute top-1 right-1 bg-black/70 text-white w-6 h-6 rounded-full flex items-center justify-center text-xs tap-area"
                     >
                       ✕
                     </button>
@@ -281,7 +268,7 @@ export function JournalForm({
               disabled={isProcessing}
               className="w-full py-4 rounded-xl bg-accent text-white font-bold hover:bg-accent/90 transition-all shadow-lg shadow-accent/20 active:scale-[0.98] disabled:opacity-50"
             >
-              {initialData ? 'Guardar' : 'Guardar'}
+              Guardar
             </button>
           </form>
         </motion.div>

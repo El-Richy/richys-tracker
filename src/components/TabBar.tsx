@@ -38,17 +38,10 @@ export function TabBar({ activeTab, onTabChange }: TabBarProps) {
 
   function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
     if (event.pointerType === 'mouse' && event.button !== 0) return;
-    const pill = pillRef.current;
-    if (!pill) return;
     scrubRef.current.pointerId = event.pointerId;
     scrubRef.current.startX = event.clientX;
     scrubRef.current.dragging = false;
     scrubRef.current.suppressClick = false;
-    try {
-      pill.setPointerCapture(event.pointerId);
-    } catch {
-      // Capture is best-effort; scrub still works while the pointer stays on the pill.
-    }
   }
 
   function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
@@ -56,8 +49,14 @@ export function TabBar({ activeTab, onTabChange }: TabBarProps) {
     if (scrub.pointerId !== event.pointerId) return;
     const pill = pillRef.current;
     if (!pill) return;
-    if (Math.abs(event.clientX - scrub.startX) > DRAG_THRESHOLD_PX) {
+    if (!scrub.dragging && Math.abs(event.clientX - scrub.startX) > DRAG_THRESHOLD_PX) {
       scrub.dragging = true;
+      // Solo al arrastrar: capturar desde el toque desvía el clic del ratón a la barra.
+      try {
+        pill.setPointerCapture(event.pointerId);
+      } catch {
+        // Capture is best-effort; scrub still works while the pointer stays on the pill.
+      }
     }
     if (!scrub.dragging) return;
     if (event.cancelable) event.preventDefault();

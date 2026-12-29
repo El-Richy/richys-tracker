@@ -49,10 +49,11 @@ export function ConfirmationDialog({
     <dialog
       ref={dialogRef}
       onClick={handleBackdropClick}
-      className="m-auto rounded-3xl p-8 max-w-xs w-full bg-bg-card border border-border shadow-2xl text-center space-y-5 backdrop:bg-black/90"
+      className="m-auto rounded-3xl p-8 max-w-xs w-full bg-bg-card border border-border shadow-2xl text-center backdrop:bg-black/90"
     >
       {open && (
         <motion.div
+          className="space-y-5"
           initial={{ scale: 0.9, y: 20 }}
           animate={{ scale: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 400, damping: 25 }}

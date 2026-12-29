@@ -1,5 +1,6 @@
-import { useMemo, useState, useRef, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { CardMenu } from './CardMenu';
 import { SubtaskItem } from './SubtaskItem';
 import { StreakIndicator } from './StreakIndicator';
 import { useHabitStore } from '../store';
@@ -29,20 +30,7 @@ export function HabitCard({
   onDelete,
 }: HabitCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
   const [newSubtaskName, setNewSubtaskName] = useState('');
-
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setShowMenu(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   const allLogs = useHabitStore((s) => s.logs || []);
   const logs = useMemo(() => allLogs.filter((l: HabitLog) => l.habitId === habit.id), [allLogs, habit.id]);
@@ -52,8 +40,8 @@ export function HabitCard({
   const completedSubtasks = log?.subtareasCompletadas ?? [];
 
   // Mejora 5: Racha semanal (últimos 7 días)
+  const today = getLocalDateStr();
   const last7Days = useMemo(() => {
-    const today = getLocalDateStr();
     return Array.from({ length: 7 }, (_, i) => {
       const dateStr = subtractDays(today, 6 - i);
       const logEntry = logs.find(l => l.fecha === dateStr);
@@ -65,7 +53,7 @@ export function HabitCard({
         dia: diaNombre
       };
     });
-  }, [logs]);
+  }, [logs, today]);
 
   return (
     <motion.div
@@ -123,7 +111,10 @@ export function HabitCard({
         <motion.button
           type="button"
           onClick={onToggleCheck}
-          className={`w-8 h-8 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+          role="checkbox"
+          aria-checked={isChecked}
+          aria-label={habit.nombre}
+          className={`tap-area w-8 h-8 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
             isChecked
               ? 'border-success bg-success'
               : 'border-text-secondary/30 hover:border-accent'
@@ -162,46 +153,13 @@ export function HabitCard({
         </motion.button>
 
         {/* Menu button */}
-        <div className="relative" ref={menuRef}>
-          <button
-            type="button"
-            onClick={() => setShowMenu(!showMenu)}
-            className="w-8 h-8 flex items-center justify-center text-text-secondary hover:text-text-primary rounded-lg hover:bg-bg-elevated transition-colors"
-          >
-            ⋯
-          </button>
-
-          {/* Dropdown menu */}
-          <AnimatePresence>
-            {showMenu && (
-              <motion.div
-                className="absolute right-0 top-10 bg-bg-elevated border border-border rounded-lg shadow-lg z-10 min-w-[120px] overflow-hidden"
-                initial={{ opacity: 0, scale: 0.9, y: -5 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.9, y: -5 }}
-                transition={{ duration: 0.15 }}
-              >
-                <button
-                  type="button"
-                  onClick={() => { setShowMenu(false); onEdit(); }}
-                  className="w-full px-4 py-2.5 text-sm text-text-primary hover:bg-bg-card text-left transition-colors"
-                >
-                  ✏️ Editar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMenu(false);
-                    onDelete();
-                  }}
-                  className="w-full px-4 py-2.5 text-sm text-danger hover:bg-bg-card text-left transition-colors"
-                >
-                  🗑️ Eliminar
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+        <CardMenu
+          label={`Opciones de ${habit.nombre}`}
+          items={[
+            { label: '✏️ Editar', onSelect: onEdit },
+            { label: '🗑️ Eliminar', onSelect: onDelete, tone: 'danger' },
+          ]}
+        />
       </div>
 
       {/* ── Expand toggle o Botón añadir subtarea ──── */}

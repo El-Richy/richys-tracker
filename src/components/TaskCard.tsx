@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { CardMenu } from './CardMenu';
 import { SubtaskItem } from './SubtaskItem';
 import type { Task } from '../types';
 import { getLocalDateStr } from '../utils/dateUtils';
@@ -24,34 +25,7 @@ export function TaskCard({
   onDelete,
 }: TaskCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
   const [newSubtaskName, setNewSubtaskName] = useState('');
-  const [menuPosition, setMenuPosition] = useState({ top: 0, left: 0 });
-  const menuRef = useRef<HTMLDivElement>(null);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setShowMenu(false);
-      }
-    }
-    if (showMenu) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showMenu]);
-
-  const toggleMenu = () => {
-    if (!showMenu && buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect();
-      setMenuPosition({
-        top: rect.bottom + 8,
-        left: rect.right - 120, // Ancho aproximado del menú
-      });
-    }
-    setShowMenu(!showMenu);
-  };
 
   const isCompleted = task.completada;
   const hasSubtasks = task.subtareas.length > 0;
@@ -88,7 +62,10 @@ export function TaskCard({
         <motion.button
           type="button"
           onClick={onToggleCheck}
-          className={`mt-1 w-6 h-6 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
+          role="checkbox"
+          aria-checked={isCompleted}
+          aria-label={task.titulo}
+          className={`tap-area mt-1 w-6 h-6 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors ${
             isCompleted
               ? 'border-success bg-success'
               : 'border-text-secondary/30 hover:border-accent'
@@ -167,42 +144,13 @@ export function TaskCard({
         </div>
 
         {/* Menu */}
-        <div className="relative">
-          <button
-            ref={buttonRef}
-            type="button"
-            onClick={toggleMenu}
-            className="w-8 h-8 flex items-center justify-center text-text-secondary hover:text-text-primary rounded-lg hover:bg-bg-elevated transition-colors"
-          >
-            ⋯
-          </button>
-
-          <AnimatePresence>
-            {showMenu && (
-              <motion.div
-                ref={menuRef}
-                className="fixed bg-bg-elevated border border-border rounded-lg shadow-lg z-[100] min-w-[120px] overflow-hidden"
-                style={{ top: menuPosition.top, left: menuPosition.left }}
-                initial={{ opacity: 0, scale: 0.9, y: -5 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.9, y: -5 }}
-              >
-                <button
-                  onClick={() => { setShowMenu(false); onEdit(); }}
-                  className="w-full px-4 py-2.5 text-sm text-text-primary hover:bg-bg-card text-left transition-colors"
-                >
-                  ✏️ Editar
-                </button>
-                <button
-                  onClick={() => { setShowMenu(false); onDelete(); }}
-                  className="w-full px-4 py-2.5 text-sm text-danger hover:bg-bg-card text-left transition-colors"
-                >
-                  🗑️ Eliminar
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
+        <CardMenu
+          label={`Opciones de ${task.titulo}`}
+          items={[
+            { label: '✏️ Editar', onSelect: onEdit },
+            { label: '🗑️ Eliminar', onSelect: onDelete, tone: 'danger' },
+          ]}
+        />
       </div>
 
       {/* Expander Subtareas */}

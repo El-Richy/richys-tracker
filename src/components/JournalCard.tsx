@@ -1,5 +1,7 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { CardMenu } from './CardMenu';
 import type { JournalEntry } from '../types';
 
 interface JournalCardProps {
@@ -22,24 +24,8 @@ const MOOD_EMOJIS: Record<number, string> = {
 
 export function JournalCard({ entry, index = 0, deferOffscreen = false, onDelete, onEdit, onOpen, onEmbed }: JournalCardProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [showMenu, setShowMenu] = useState(false);
-  const [showConfirmDelete, setShowConfirmDelete] = useState(false);
   const [fotoAmpliada, setFotoAmpliada] = useState<string | null>(null);
   const [showMoodPicker, setShowMoodPicker] = useState(false);
-  
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setShowMenu(false);
-      }
-    }
-    if (showMenu) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [showMenu]);
 
   const moodEmoji = entry.estadoAnimo ? MOOD_EMOJIS[entry.estadoAnimo] : '📝';
   
@@ -84,52 +70,23 @@ export function JournalCard({ entry, index = 0, deferOffscreen = false, onDelete
             </span>
           </div>
           
-          <div className="relative" ref={menuRef} onClick={(e) => e.stopPropagation()}>
-            <button
-              onClick={() => setShowMenu(!showMenu)}
-              className="text-text-secondary hover:text-text-primary p-1 transition-colors"
-            >
-              ⋯
-            </button>
-            <AnimatePresence>
-              {showMenu && (
-                <motion.div
-                  className="absolute right-0 top-8 bg-bg-elevated border border-border rounded-lg shadow-lg z-10 min-w-[150px] overflow-hidden"
-                  initial={{ opacity: 0, scale: 0.9, y: -5 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  exit={{ opacity: 0, scale: 0.9, y: -5 }}
-                >
-                  {entry.tipo === 'note' && (
-                    <button
-                      onClick={() => { setShowMenu(false); setShowMoodPicker(true); }}
-                      className="w-full px-4 py-2.5 text-sm text-accent hover:bg-bg-card text-left transition-colors border-b border-border/50 font-bold"
-                    >
-                      🚀 Incrustar Diario
-                    </button>
-                  )}
-                  <button
-                    onClick={() => { setShowMenu(false); onEdit(); }}
-                    className="w-full px-4 py-2.5 text-sm text-text-primary hover:bg-bg-card text-left transition-colors border-b border-border/50"
-                  >
-                    ✏️ Editar
-                  </button>
-                  <button
-                    onClick={() => { setShowMenu(false); setShowConfirmDelete(true); }}
-                    className="w-full px-4 py-2.5 text-sm text-danger hover:bg-bg-card text-left transition-colors"
-                  >
-                    🗑️ Eliminar
-                  </button>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          <CardMenu
+            label="Opciones de la entrada"
+            items={[
+              ...(entry.tipo === 'note'
+                ? [{ label: '🚀 Pasar al diario', onSelect: () => setShowMoodPicker(true), tone: 'accent' as const }]
+                : []),
+              { label: '✏️ Editar', onSelect: onEdit },
+              { label: '🗑️ Eliminar', onSelect: onDelete, tone: 'danger' },
+            ]}
+          />
         </div>
 
-        {/* Mood Picker Overlay for Embedding */}
+        {/* Ánimo al pasar una nota al diario: ocupa su lugar para no quedar recortado en notas cortas */}
         <AnimatePresence>
           {showMoodPicker && (
             <motion.div 
-              className="absolute inset-0 bg-bg-card/95 z-20 flex flex-col items-center justify-center p-4"
+              className="mb-4 rounded-xl bg-bg-primary/60 flex flex-col items-center p-4"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -152,9 +109,9 @@ export function JournalCard({ entry, index = 0, deferOffscreen = false, onDelete
               </div>
               <button 
                 onClick={() => setShowMoodPicker(false)}
-                className="text-[10px] font-bold text-text-secondary hover:text-text-primary uppercase tracking-widest"
+                className="min-h-11 px-4 text-xs font-bold text-text-secondary hover:text-text-primary uppercase tracking-widest"
               >
-                CANCELAR
+                Cancelar
               </button>
             </motion.div>
           )}
@@ -210,7 +167,7 @@ export function JournalCard({ entry, index = 0, deferOffscreen = false, onDelete
       </div>
 
       {/* Overlay Foto Ampliada */}
-      <AnimatePresence>
+      {createPortal(<AnimatePresence>
         {fotoAmpliada && (
           <motion.div
             className="fixed inset-0 bg-black/90 z-[100] flex items-center justify-center p-4"
@@ -231,46 +188,7 @@ export function JournalCard({ entry, index = 0, deferOffscreen = false, onDelete
             />
           </motion.div>
         )}
-      </AnimatePresence>
-
-      {/* Modal Confirm Delete */}
-      <AnimatePresence>
-        {showConfirmDelete && (
-          <motion.div
-            className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <motion.div
-              className="bg-bg-card border border-border rounded-xl p-6 max-w-xs w-full shadow-2xl"
-              initial={{ scale: 0.9, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.9, y: 20 }}
-            >
-              <h3 className="text-lg font-bold text-text-primary mb-2">¿Eliminar entrada?</h3>
-              <p className="text-sm text-text-secondary mb-6">Esta acción no se puede deshacer.</p>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowConfirmDelete(false)}
-                  className="flex-1 py-2 rounded-lg bg-bg-elevated text-text-primary text-sm font-bold"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={() => {
-                    onDelete();
-                    setShowConfirmDelete(false);
-                  }}
-                  className="flex-1 py-2 rounded-lg bg-danger text-white text-sm font-bold"
-                >
-                  Eliminar
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      </AnimatePresence>, document.body)}
     </motion.div>
   );
 }
