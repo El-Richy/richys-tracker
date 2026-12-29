@@ -4,7 +4,7 @@ import { useHabitSync } from './habits/useHabitSync';
 import { useHabitActions } from './habits/useHabitActions';
 import { useHabitProgress } from './habits/useHabitProgress';
 import { useHabitImpact } from './habits/useHabitImpact';
-import { getLocalDateStr } from '../utils/dateUtils';
+import { useToday } from './useToday';
 
 export function useHabits() {
   const habits = useHabitStore((s) => s.habits);
@@ -15,6 +15,8 @@ export function useHabits() {
   const isLoading = useHabitStore((s) => s.isLoading);
   const pointEntries = useHabitStore((s) => s.pointEntries);
 
+  const today = useToday();
+
   useHabitSync();
   const { createHabit, editHabit, deleteHabit } = useHabitActions();
   const { recalcularTodasLasRachas, procesarPostCheck, confirmBadgeSeen } = useHabitImpact();
@@ -24,9 +26,9 @@ export function useHabits() {
     if (habits.length > 0) {
       recalcularTodasLasRachas();
     }
-  }, [habits.length, recalcularTodasLasRachas]);
+  }, [habits.length, today, recalcularTodasLasRachas]);
 
-  const getLogForHabit = (habitId: string, fecha: string = getLocalDateStr()) => {
+  const getLogForHabit = (habitId: string, fecha: string = today) => {
     return logs.find((l) => l.habitId === habitId && l.fecha === fecha);
   };
 

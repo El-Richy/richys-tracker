@@ -4,7 +4,8 @@ import { useAuthStore } from '../store';
 import { db } from '../db';
 import { Task } from '../types';
 import { generateId } from '../utils/idUtils';
-import { scheduleTaskReminder, cancelReminders } from '../lib/notifications';
+import { syncReminders } from '../lib/notifications';
+import { describeTaskReminder, withReminderDate } from '../lib/reminderPlan';
 
 export function useTasks() {
   const {
@@ -25,11 +26,6 @@ export function useTasks() {
     try {
       const localTasks = await db.tasks.where('userId').equals(user.id).toArray();
       setTasks(localTasks);
-      localTasks.forEach(t => {
-        if (!t.completada && t.recordatorioHora) {
-          void scheduleTaskReminder(t.id, t.titulo, t.recordatorioHora);
-        }
-      });
     } catch (err) {
       console.error('Error loading tasks:', err);
     } finally {
@@ -46,7 +42,7 @@ export function useTasks() {
   const createTask = useCallback(async (data: Pick<Task, 'titulo' | 'descripcion' | 'prioridad' | 'deadline' | 'subtareas' | 'recordatorioHora'>) => {
     if (!user) return;
 
-    const task: Task = {
+    const task: Task = withReminderDate({
       id: generateId(),
       userId: user.id,
       titulo: data.titulo,
@@ -57,35 +53,34 @@ export function useTasks() {
       recordatorioHora: data.recordatorioHora,
       subtareas: data.subtareas,
       creadoEn: new Date().toISOString(),
-    };
+    });
 
     await db.tasks.add(task);
     addTaskToStore(task);
 
-    if (task.recordatorioHora) {
-      void scheduleTaskReminder(task.id, task.titulo, task.recordatorioHora, true);
-    }
+    const aviso = describeTaskReminder(task, task);
+    void syncReminders({ ask: aviso !== null, confirm: aviso });
   }, [user, addTaskToStore]);
 
   const editTask = useCallback(async (id: string, updates: Partial<Task>) => {
-    await db.tasks.update(id, updates);
-    updateTaskInStore(id, updates);
+    const previous = await db.tasks.get(id);
+    if (!previous) return;
+    const next = withReminderDate({ ...previous, ...updates }, previous);
+    await db.tasks.put(next);
+    updateTaskInStore(id, next);
 
-    const updatedTask = (await db.tasks.get(id)) as Task;
-    if (updatedTask) {
-      if (updatedTask.completada || !updatedTask.recordatorioHora) {
-        void cancelReminders(id);
-      } else {
-        void scheduleTaskReminder(updatedTask.id, updatedTask.titulo, updatedTask.recordatorioHora, true);
-      }
-    }
+    // Solo se confirma si cambió el momento del aviso, no al marcar una subtarea.
+    const moved =
+      next.recordatorioHora !== previous.recordatorioHora || next.deadline !== previous.deadline;
+    const aviso = moved ? describeTaskReminder(next, next) : null;
+    void syncReminders({ ask: aviso !== null, confirm: aviso });
   }, [updateTaskInStore]);
 
   const deleteTask = useCallback(async (id: string) => {
     try {
       await db.tasks.delete(id);
       removeTaskFromStore(id);
-      void cancelReminders(id);
+      void syncReminders();
     } catch (err) {
       console.error('Local delete task error:', err);
     }

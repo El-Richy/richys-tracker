@@ -1,5 +1,5 @@
-import type { Habit, Streak, EstadoRacha } from '../types';
-import { getLocalDateStr, subtractDays, getDayOfWeekFromStr } from './dateUtils.ts';
+import type { Habit, HabitLog, Streak, EstadoRacha } from '../types';
+import { addDays, getLocalDateStr, subtractDays, getDayOfWeekFromStr } from './dateUtils.ts';
 
 /**
  * Calcula la racha actual para un hábito dado sus logs.
@@ -66,6 +66,50 @@ export function calcularRacha(
     estado,
     diasGraciaRestantes: Math.max(0, habit.diasGracia - diasGraciaConsecutivos),
   };
+}
+
+/** Fechas completadas que cuentan para la racha: las posteriores al último reinicio. */
+function fechasQueCuentan(habitId: string, logs: HabitLog[], reiniciadaEn?: string): Set<string> {
+  const diaReinicio = reiniciadaEn && getLocalDateStr(new Date(reiniciadaEn));
+  const fechas = new Set<string>();
+  for (const log of logs) {
+    if (log.habitId !== habitId || !log.completado) continue;
+    if (diaReinicio && reiniciadaEn) {
+      if (log.fecha < diaReinicio) continue;
+      if (log.fecha === diaReinicio && (log.timestamp ?? '') <= reiniciadaEn) continue;
+    }
+    fechas.add(log.fecha);
+  }
+  return fechas;
+}
+
+/** Racha al día de hoy a partir de los registros, conservando récord y reinicio previos. */
+export function actualizarRacha(habit: Habit, logs: HabitLog[], previa?: Streak): Streak {
+  const fechas = fechasQueCuentan(habit.id, logs, previa?.reiniciadaEn);
+  const racha = calcularRacha(habit, fechas, previa?.rachaMaxima ?? 0);
+  return previa?.reiniciadaEn ? { ...racha, reiniciadaEn: previa.reiniciadaEn } : racha;
+}
+
+/** La racha más larga que muestran los registros. Recupera récords que versiones anteriores borraban. */
+export function recordHistorico(habit: Habit, logs: HabitLog[], reiniciadaEn?: string): number {
+  const fechas = fechasQueCuentan(habit.id, logs, reiniciadaEn);
+  if (fechas.size === 0) return 0;
+  const orden = [...fechas].sort();
+  const ultima = orden[orden.length - 1];
+  let actual = 0;
+  let fallos = 0;
+  let record = 0;
+  for (let fecha = orden[0]; fecha <= ultima; fecha = addDays(fecha, 1)) {
+    if (!habit.diasActivos.includes(getDayOfWeekFromStr(fecha))) continue;
+    if (fechas.has(fecha)) {
+      actual++;
+      fallos = 0;
+      record = Math.max(record, actual);
+    } else if (++fallos > habit.diasGracia) {
+      actual = 0;
+    }
+  }
+  return record;
 }
 
 // ─── Milestones ──────────────────────────────────────────

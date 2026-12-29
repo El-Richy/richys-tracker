@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Habit, Subtarea } from '../types';
 import { notificationBlockReason } from '../lib/notifications';
+import { describeHabitReminder } from '../lib/reminderPlan';
 import { lastGrapheme } from '../utils/grapheme';
+import { confirmDiscard, useUnsaved } from '../lib/unsaved';
 import { generateId } from '../utils/idUtils';
 
 /** Colores predefinidos para elegir */
@@ -59,7 +61,14 @@ export function HabitForm({ habit, onSubmit, onClose }: HabitFormProps) {
   const [newSubtask, setNewSubtask] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  useUnsaved([nombre, color, icono, diasActivos, diasGracia, recordatorioHora, subtareas, prioridad, newSubtask]);
+
   const isEdit = habit !== null;
+  const aviso = describeHabitReminder(recordatorioHora, diasActivos);
+
+  function close() {
+    if (confirmDiscard()) onClose();
+  }
 
   function handleSubmit(e?: { preventDefault(): void }) {
     e?.preventDefault();
@@ -67,6 +76,11 @@ export function HabitForm({ habit, onSubmit, onClose }: HabitFormProps) {
 
     if (!nombre.trim()) {
       setError('El nombre es obligatorio');
+      return;
+    }
+
+    if (recordatorioHora && diasActivos.length === 0) {
+      setError('Elige al menos un día activo para el recordatorio');
       return;
     }
 
@@ -115,7 +129,7 @@ export function HabitForm({ habit, onSubmit, onClose }: HabitFormProps) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        onClick={onClose}
+        onClick={close}
       >
         {/* Modal */}
         <motion.div
@@ -134,7 +148,7 @@ export function HabitForm({ habit, onSubmit, onClose }: HabitFormProps) {
               </h2>
               <button
                 type="button"
-                onClick={onClose}
+                onClick={close}
                 className="text-text-secondary hover:text-text-primary text-xl"
               >
                 ✕
@@ -180,12 +194,12 @@ export function HabitForm({ habit, onSubmit, onClose }: HabitFormProps) {
                     if (next) setIcono(next);
                   }}
                   placeholder="Cualquier emoji"
-                  aria-label="Elegí cualquier emoji"
+                  aria-label="Elige cualquier emoji"
                   className="w-14 h-12 text-center text-2xl px-1 rounded-lg bg-bg-primary border border-border text-text-primary placeholder-text-secondary/50 focus:border-accent focus:outline-none transition-colors"
                 />
               </div>
               <p className="text-[11px] text-text-secondary mb-2">
-                Elegí un atajo o escribí / pegá cualquier emoji.
+                Elige un atajo, o escribe o pega cualquier emoji.
               </p>
               <div className="flex flex-wrap gap-2">
                 {PRESET_ICONS.map((icon) => (
@@ -305,6 +319,9 @@ export function HabitForm({ habit, onSubmit, onClose }: HabitFormProps) {
                 onChange={(e) => setRecordatorioHora(e.target.value)}
                 className="w-full px-4 py-3 rounded-lg bg-bg-primary border border-border text-text-primary focus:border-accent focus:outline-none transition-colors"
               />
+              <p className="text-xs text-text-secondary mt-1.5" role="status">
+                {aviso ?? 'Suena solo los días activos, si aún no lo has hecho.'}
+              </p>
             </div>
 
             {/* Subtareas */}

@@ -20,13 +20,11 @@ describe('native reminder alarm path', () => {
     assert.doesNotMatch(main, /requestPermissions\s*\(/);
   });
 
-  it('uses exact alarms and string extras', () => {
+  it('uses exact alarms and the stored reminder as source', () => {
     assert.match(store, /setExactAndAllowWhileIdle\(AlarmManager\.RTC_WAKEUP/);
-    assert.match(store, /putExtra\("title"/);
-    assert.match(store, /putExtra\("body"/);
     assert.doesNotMatch(store + publisher, /putExtra\([^)]*Notification/);
-    assert.match(publisher, /getStringExtra\("title"\)/);
-    assert.match(publisher, /ReminderStore\.show\(/);
+    assert.match(publisher, /ReminderStore\.fire\(/);
+    assert.match(store, /ReminderSchedule\.next\(/);
   });
 
   it('declares USE_EXACT_ALARM and does not clear the tray', () => {
@@ -34,12 +32,13 @@ describe('native reminder alarm path', () => {
     assert.doesNotMatch(js, /startNotificationLifecycle|removeAllDeliveredNotifications/);
   });
 
-  it('queues cancel on the same native scheduler as schedule', () => {
-    assert.match(js, /async function nativeCancel[\s\S]*enqueueNativeSchedule/);
+  it('does not read reminders before the phone is unlocked', () => {
+    // Las preferencias normales no se pueden leer antes del primer desbloqueo.
+    assert.doesNotMatch(manifest, /directBootAware|LOCKED_BOOT_COMPLETED/);
   });
 
-  it('cancels all reminders on reset and import', () => {
+  it('resyncs reminders on import, reset and logout', () => {
     const settings = readFileSync('src/pages/SettingsPage.tsx', 'utf8');
-    assert.equal((settings.match(/await cancelAllReminders\(\)/g) || []).length, 2);
+    assert.equal((settings.match(/await syncReminders\(\)/g) || []).length, 2);
   });
 });

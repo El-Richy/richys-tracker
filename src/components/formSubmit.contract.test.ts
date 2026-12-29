@@ -16,7 +16,7 @@ describe('reminder save does not wait on permission', () => {
   it('user saves ask the native scheduler to report a failed permission', () => {
     const habits = readFileSync('src/hooks/habits/useHabitActions.ts', 'utf8');
     const tasks = readFileSync('src/hooks/useTasks.ts', 'utf8');
-    assert.match(habits, /scheduleHabitReminder\([^)]+, true\)/);
-    assert.match(tasks, /scheduleTaskReminder\([^)]+, true\)/);
+    assert.match(habits, /syncReminders\(\{ ask: aviso !== null, confirm: aviso \}\)/);
+    assert.match(tasks, /syncReminders\(\{ ask: aviso !== null, confirm: aviso \}\)/);
   });
 });

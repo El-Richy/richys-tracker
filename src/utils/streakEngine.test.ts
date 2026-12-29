@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, it, mock } from 'node:test';
-import { calcularRacha } from './streakEngine.ts';
-import type { Habit } from '../types';
+import { actualizarRacha, calcularRacha, recordHistorico } from './streakEngine.ts';
+import type { Habit, HabitLog } from '../types';
 
 function makeHabit(overrides: Partial<Habit> = {}): Habit {
   return {
@@ -94,6 +94,37 @@ describe('streakEngine', () => {
       const habit = makeHabit({ diasActivos: [1, 2, 3, 4, 5] });
       const streak = calcularRacha(habit, new Set(['2026-07-21']), 10);
       assert.equal(streak.rachaMaxima, 10);
+    });
+  });
+
+  const log = (fecha: string, timestamp?: string): HabitLog => ({
+    id: fecha, habitId: 'habit-1', fecha, completado: true, subtareasCompletadas: [], timestamp,
+  });
+
+  it('finds the longest past streak in the logs', () => {
+    const daily = makeHabit({ diasActivos: [0, 1, 2, 3, 4, 5, 6] });
+    const logs = ['01', '02', '03', '04', '06', '07'].map((d) => log(`2026-07-${d}`));
+    assert.equal(recordHistorico(daily, logs), 4);
+    assert.equal(recordHistorico(makeHabit({ ...daily, diasGracia: 1 }), logs), 6);
+    assert.equal(recordHistorico(daily, []), 0);
+  });
+
+  it('a reset hides what came before and keeps counting after', () => {
+    at('2026-07-22T12:00:00', () => {
+      const daily = makeHabit({ diasActivos: [0, 1, 2, 3, 4, 5, 6] });
+      const reiniciadaEn = new Date('2026-07-21T10:00:00').toISOString();
+      const previa = {
+        habitId: 'habit-1', rachaActual: 0, rachaMaxima: 0, ultimoCheck: '',
+        estado: 'rota' as const, diasGraciaRestantes: 0, reiniciadaEn,
+      };
+      const before = [log('2026-07-19'), log('2026-07-20'), log('2026-07-21', new Date('2026-07-21T09:00:00').toISOString())];
+      assert.equal(actualizarRacha(daily, before, previa).rachaActual, 0);
+      assert.equal(recordHistorico(daily, before, reiniciadaEn), 0);
+
+      const after = [...before.slice(0, 2), log('2026-07-21', new Date('2026-07-21T20:00:00').toISOString()), log('2026-07-22')];
+      const racha = actualizarRacha(daily, after, previa);
+      assert.equal(racha.rachaActual, 2);
+      assert.equal(racha.reiniciadaEn, reiniciadaEn);
     });
   });
 });

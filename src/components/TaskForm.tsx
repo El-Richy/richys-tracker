@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import type { Task, Subtarea } from '../types';
 import { notificationBlockReason } from '../lib/notifications';
+import { describeTaskReminder } from '../lib/reminderPlan';
+import { confirmDiscard, useUnsaved } from '../lib/unsaved';
 import { generateId } from '../utils/idUtils';
 
 interface TaskFormProps {
@@ -34,7 +36,14 @@ export function TaskForm({ task, onSubmit, onClose }: TaskFormProps) {
   const [newSubtask, setNewSubtask] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  useUnsaved([titulo, descripcion, prioridad, deadline, recordatorioHora, subtareas, newSubtask]);
+
   const isEdit = task !== null;
+  const aviso = describeTaskReminder({ recordatorioHora, deadline }, task ?? undefined);
+
+  function close() {
+    if (confirmDiscard()) onClose();
+  }
 
   function handleSubmit(e?: { preventDefault(): void }) {
     e?.preventDefault();
@@ -77,7 +86,7 @@ export function TaskForm({ task, onSubmit, onClose }: TaskFormProps) {
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        onClick={onClose}
+        onClick={close}
       >
         <motion.div
           className="bg-bg-card w-full sm:max-w-md sm:rounded-xl rounded-t-xl max-h-[90vh] overflow-y-auto border border-border"
@@ -91,7 +100,7 @@ export function TaskForm({ task, onSubmit, onClose }: TaskFormProps) {
               <h2 className="text-lg font-bold text-text-primary">
                 {isEdit ? 'Editar Tarea' : 'Crear Tarea'}
               </h2>
-              <button type="button" onClick={onClose} className="text-text-secondary text-xl">✕</button>
+              <button type="button" onClick={close} className="text-text-secondary text-xl">✕</button>
             </div>
 
             <div>
@@ -130,7 +139,7 @@ export function TaskForm({ task, onSubmit, onClose }: TaskFormProps) {
                 </select>
               </div>
               <div>
-                <label className="block text-sm text-text-secondary mb-1.5">Fecha límite</label>
+                <label className="block text-sm text-text-secondary mb-1.5">Fecha</label>
                 <input
                   type="date"
                   value={deadline}
@@ -148,6 +157,9 @@ export function TaskForm({ task, onSubmit, onClose }: TaskFormProps) {
                 onChange={(e) => setRecordatorioHora(e.target.value)}
                 className="w-full px-4 py-3 rounded-lg bg-bg-primary border border-border text-text-primary focus:border-accent outline-none transition-colors"
               />
+              <p className="text-xs text-text-secondary mt-1.5" role="status">
+                {aviso ?? 'Suena el día de la fecha. Sin fecha, la próxima vez que llegue la hora.'}
+              </p>
             </div>
 
             <div>

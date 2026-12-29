@@ -37,6 +37,8 @@ export interface Streak {
   ultimoCheck: string;
   estado: EstadoRacha;
   diasGraciaRestantes: number;
+  /** Momento ISO del último «Reiniciar rachas»: lo anterior ya no cuenta. */
+  reiniciadaEn?: string;
 }
 
 export interface PointEntry {
@@ -81,6 +83,8 @@ export interface Task {
   prioridad: 'alta' | 'media' | 'baja';
   deadline?: string;
   recordatorioHora?: string;
+  /** "YYYY-MM-DD" en que suena una tarea con hora y sin fecha. */
+  recordatorioFecha?: string;
   subtareas: Subtarea[];
   creadoEn: string;
 }

@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { LocalUser } from '../types';
 import { applyAccentColor, DEFAULT_ACCENT } from '../theme/accent';
+import { adoptLocalData } from '../lib/localData';
 import { generateId } from '../utils/idUtils';
 
 const STORAGE_KEY = 'richys_local_user';
@@ -51,8 +52,12 @@ export const useAuthStore = create<AuthState>()((set) => ({
   },
 
   completeOnboarding: async (displayName: string, accentColor: string) => {
+    const id = await adoptLocalData().catch((error) => {
+      console.error('Could not look up local data:', error);
+      return generateId();
+    });
     const user: LocalUser = {
-      id: generateId(),
+      id,
       displayName,
       accentColor,
     };

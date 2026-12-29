@@ -10,19 +10,17 @@ interface ProgressOptions {
 
 export function useHabitProgress({ onPostCheck }: ProgressOptions) {
   const habits = useHabitStore((s) => s.habits);
-  const logs = useHabitStore((s) => s.logs);
-  const setLogs = useHabitStore((s) => s.setLogs);
+  const upsertLog = useHabitStore((s) => s.upsertLog);
   const updateHabitStore = useHabitStore((s) => s.updateHabit);
-  const today = getLocalDateStr();
   const inFlight = useRef(new Set<string>());
 
   const toggleCheck = useCallback(async (habitId: string, fecha?: string) => {
-    const targetDate = fecha || today;
+    const targetDate = fecha || getLocalDateStr();
     const lockKey = `${habitId}:${targetDate}`;
     if (inFlight.current.has(lockKey)) return;
     inFlight.current.add(lockKey);
     try {
-      const existing = logs.find(l => l.habitId === habitId && l.fecha === targetDate);
+      const existing = useHabitStore.getState().logs.find(l => l.habitId === habitId && l.fecha === targetDate);
       const log = existing
         ? {
             ...existing,
@@ -39,20 +37,20 @@ export function useHabitProgress({ onPostCheck }: ProgressOptions) {
           };
 
       await db.habitLogs.put(log);
-      setLogs([...logs.filter(l => l.id !== log.id), log]);
+      upsertLog(log);
       await onPostCheck(habitId, log.completado, targetDate);
     } finally {
       inFlight.current.delete(lockKey);
     }
-  }, [logs, setLogs, onPostCheck, today]);
+  }, [upsertLog, onPostCheck]);
 
   const toggleSubtask = useCallback(async (habitId: string, subtaskId: string, fecha?: string) => {
-    const targetDate = fecha || today;
+    const targetDate = fecha || getLocalDateStr();
     const lockKey = `${habitId}:${targetDate}:sub`;
     if (inFlight.current.has(lockKey)) return;
     inFlight.current.add(lockKey);
     try {
-      const existing = logs.find(l => l.habitId === habitId && l.fecha === targetDate);
+      const existing = useHabitStore.getState().logs.find(l => l.habitId === habitId && l.fecha === targetDate);
       const current = existing?.subtareasCompletadas || [];
       const updated = current.includes(subtaskId)
         ? current.filter(id => id !== subtaskId)
@@ -74,12 +72,12 @@ export function useHabitProgress({ onPostCheck }: ProgressOptions) {
       };
 
       await db.habitLogs.put(log);
-      setLogs([...logs.filter(l => l.id !== log.id), log]);
+      upsertLog(log);
       await onPostCheck(habitId, log.completado, targetDate);
     } finally {
       inFlight.current.delete(lockKey);
     }
-  }, [logs, habits, setLogs, onPostCheck, today]);
+  }, [habits, upsertLog, onPostCheck]);
 
   const addSubtask = useCallback(async (habitId: string, subtaskName: string) => {
     const habit = habits.find(h => h.id === habitId);

@@ -11,8 +11,10 @@ import android.os.Build;
 import android.provider.Settings;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
+import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
-import java.util.Calendar;
+import java.util.HashMap;
 import java.util.Map;
 
 final class ReminderStore {
@@ -23,7 +25,7 @@ final class ReminderStore {
 
     private ReminderStore() {}
 
-    static SharedPreferences prefs(Context context) {
+    private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
@@ -42,30 +44,85 @@ final class ReminderStore {
         manager.createNotificationChannel(channel);
     }
 
-    static void save(Context context, int id, String title, String body, int hour, int minute) {
-        try {
-            JSONObject json = new JSONObject();
-            json.put("title", title);
-            json.put("body", body);
-            json.put("hour", hour);
-            json.put("minute", minute);
-            prefs(context).edit().putString(String.valueOf(id), json.toString()).apply();
-        } catch (Exception ignored) {}
+    /** Deja programados exactamente estos avisos y cancela los demás. */
+    static void sync(Context context, JSONArray reminders) throws JSONException {
+        Map<String, JSONObject> wanted = new HashMap<>();
+        for (int i = 0; i < reminders.length(); i++) {
+            JSONObject reminder = reminders.getJSONObject(i);
+            wanted.put(String.valueOf(reminder.getInt("id")), reminder);
+        }
+        SharedPreferences.Editor editor = prefs(context).edit();
+        for (String key : prefs(context).getAll().keySet()) {
+            if (wanted.containsKey(key)) continue;
+            cancelAlarm(context, key);
+            editor.remove(key);
+        }
+        for (Map.Entry<String, JSONObject> entry : wanted.entrySet()) {
+            editor.putString(entry.getKey(), entry.getValue().toString());
+            scheduleAlarm(context, Integer.parseInt(entry.getKey()), entry.getValue());
+        }
+        editor.apply();
     }
 
-    static void delete(Context context, int id) {
+    /** Llegó la hora: avisa y programa la siguiente vez, si la hay. */
+    static void fire(Context context, int id) {
+        JSONObject reminder = read(context, String.valueOf(id));
+        if (reminder == null) return;
+        show(context, id, reminder.optString("title"), reminder.optString("body"));
+        if (!scheduleAlarm(context, id, reminder)) delete(context, id);
+    }
+
+    /** Android borra las alarmas al apagarse. Las de una sola vez que se perdieron avisan ahora. */
+    static void restoreAll(Context context) {
+        for (String key : prefs(context).getAll().keySet()) {
+            JSONObject reminder = read(context, key);
+            if (reminder == null) continue;
+            int id = Integer.parseInt(key);
+            if (scheduleAlarm(context, id, reminder)) continue;
+            if (reminder.optBoolean("late")) {
+                show(context, id, reminder.optString("title"), reminder.optString("body"));
+            }
+            delete(context, id);
+        }
+    }
+
+    private static JSONObject read(Context context, String key) {
+        String saved = prefs(context).getString(key, null);
+        if (saved == null) return null;
+        try {
+            return new JSONObject(saved);
+        } catch (JSONException e) {
+            return null;
+        }
+    }
+
+    private static void delete(Context context, int id) {
         prefs(context).edit().remove(String.valueOf(id)).apply();
     }
 
-    static void deleteAll(Context context) {
-        prefs(context).edit().clear().apply();
+    private static long nextTrigger(JSONObject reminder) {
+        // Los avisos guardados por versiones anteriores no traen días: siguen a diario
+        // hasta que se abre la app y se vuelven a programar.
+        JSONArray list = reminder.optJSONArray("days");
+        int days = list == null ? ReminderSchedule.EVERY_DAY : 0;
+        for (int i = 0; list != null && i < list.length(); i++) days |= 1 << list.optInt(i);
+        return ReminderSchedule.next(
+            reminder.optInt("hour"),
+            reminder.optInt("minute"),
+            days,
+            reminder.isNull("date") ? null : reminder.optString("date"),
+            reminder.isNull("from") ? null : reminder.optString("from"),
+            System.currentTimeMillis()
+        );
     }
 
-    static void scheduleAlarm(Context context, int id, String title, String body, int hour, int minute) {
+    /** Devuelve false si el aviso ya no tiene una próxima vez. */
+    private static boolean scheduleAlarm(Context context, int id, JSONObject reminder) {
+        long trigger = nextTrigger(reminder);
+        if (trigger < 0) return false;
         AlarmManager alarmManager = context.getSystemService(AlarmManager.class);
-        if (alarmManager == null) return;
-        long trigger = nextTriggerMillis(hour, minute);
-        PendingIntent pending = fireIntent(context, id, title, body, hour, minute, PendingIntent.FLAG_CANCEL_CURRENT);
+        if (alarmManager == null) return true;
+        PendingIntent pending = fireIntent(context, id, PendingIntent.FLAG_UPDATE_CURRENT);
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
                 alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending);
@@ -77,6 +134,7 @@ final class ReminderStore {
         } catch (SecurityException e) {
             alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, trigger, pending);
         }
+        return true;
     }
 
     static boolean canExact(Context context) {
@@ -93,42 +151,13 @@ final class ReminderStore {
         context.startActivity(intent);
     }
 
-    static void cancelAlarm(Context context, int id) {
+    private static void cancelAlarm(Context context, String key) {
         AlarmManager alarmManager = context.getSystemService(AlarmManager.class);
         if (alarmManager == null) return;
-        PendingIntent pending = fireIntent(context, id, "", "", 0, 0, PendingIntent.FLAG_NO_CREATE);
+        PendingIntent pending = fireIntent(context, Integer.parseInt(key), PendingIntent.FLAG_NO_CREATE);
         if (pending != null) {
             alarmManager.cancel(pending);
             pending.cancel();
-        }
-        delete(context, id);
-    }
-
-    static void cancelAll(Context context) {
-        Map<String, ?> all = prefs(context).getAll();
-        for (String key : all.keySet()) {
-            try {
-                cancelAlarm(context, Integer.parseInt(key));
-            } catch (NumberFormatException ignored) {}
-        }
-        deleteAll(context);
-    }
-
-    static void restoreAll(Context context) {
-        Map<String, ?> all = prefs(context).getAll();
-        for (Map.Entry<String, ?> entry : all.entrySet()) {
-            try {
-                int id = Integer.parseInt(entry.getKey());
-                JSONObject json = new JSONObject(String.valueOf(entry.getValue()));
-                scheduleAlarm(
-                    context,
-                    id,
-                    json.optString("title"),
-                    json.optString("body"),
-                    json.optInt("hour"),
-                    json.optInt("minute")
-                );
-            } catch (Exception ignored) {}
         }
     }
 
@@ -154,34 +183,10 @@ final class ReminderStore {
         NotificationManagerCompat.from(context).notify(id, builder.build());
     }
 
-    static long nextTriggerMillis(int hour, int minute) {
-        Calendar calendar = Calendar.getInstance();
-        calendar.set(Calendar.HOUR_OF_DAY, hour);
-        calendar.set(Calendar.MINUTE, minute);
-        calendar.set(Calendar.SECOND, 0);
-        calendar.set(Calendar.MILLISECOND, 0);
-        if (calendar.getTimeInMillis() <= System.currentTimeMillis()) {
-            calendar.add(Calendar.DAY_OF_MONTH, 1);
-        }
-        return calendar.getTimeInMillis();
-    }
-
-    private static PendingIntent fireIntent(
-        Context context,
-        int id,
-        String title,
-        String body,
-        int hour,
-        int minute,
-        int extraFlags
-    ) {
+    private static PendingIntent fireIntent(Context context, int id, int extraFlags) {
         Intent intent = new Intent(context, ReminderPublisher.class);
         intent.setAction(ACTION_FIRE);
         intent.putExtra("id", id);
-        intent.putExtra("title", title);
-        intent.putExtra("body", body);
-        intent.putExtra("hour", hour);
-        intent.putExtra("minute", minute);
         int flags = extraFlags;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;

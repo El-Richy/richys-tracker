@@ -2,69 +2,51 @@ import { useEffect } from 'react';
 import { useHabitStore, useAuthStore } from '../../store';
 import { db } from '../../db';
 import { calcularTotalPuntos } from '../../utils/pointsEngine';
-import { scheduleHabitReminder } from '../../lib/notifications';
+import { actualizarRacha, recordHistorico } from '../../utils/streakEngine';
 
 let loadedForUserId: string | null = null;
 
+async function cargarTodo(userId: string) {
+  const [habits, logs, saved, badges, points] = await Promise.all([
+    db.habits.where('userId').equals(userId).toArray(),
+    db.habitLogs.toArray(),
+    db.streaks.toArray(),
+    db.badges.toArray(),
+    db.pointEntries.where('userId').equals(userId).toArray(),
+  ]);
+
+  const streaks = habits.map((habit) => {
+    const previa = saved.find((s) => s.habitId === habit.id);
+    const racha = actualizarRacha(habit, logs, previa);
+    const record = recordHistorico(habit, logs, previa?.reiniciadaEn);
+    return { ...racha, rachaMaxima: Math.max(racha.rachaMaxima, record) };
+  });
+
+  // Todo de una vez: si los hábitos llegan antes que los registros, las rachas salen en cero.
+  useHabitStore.setState({
+    habits,
+    logs,
+    streaks,
+    badges,
+    pointEntries: points,
+    totalPoints: calcularTotalPuntos(points),
+  });
+}
+
 export function useHabitSync() {
   const user = useAuthStore((s) => s.user);
-  const setHabits = useHabitStore((s) => s.setHabits);
-  const setLogs = useHabitStore((s) => s.setLogs);
-  const setBadges = useHabitStore((s) => s.setBadges);
-  const setPointEntries = useHabitStore((s) => s.setPointEntries);
-  const setTotalPoints = useHabitStore((s) => s.setTotalPoints);
   const setLoading = useHabitStore((s) => s.setLoading);
 
   useEffect(() => {
     if (!user) return;
     if (loadedForUserId === user.id) return;
     loadedForUserId = user.id;
-
-    const initialize = async () => {
-      setLoading(true);
-      try {
-        await Promise.all([
-          loadLocalHabits(),
-          loadLocalLogs(),
-          loadLocalBadges(),
-          loadLocalPoints()
-        ]);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    void initialize();
-  }, [user]);
-
-  async function loadLocalHabits() {
-    if (!user) return;
-    const local = await db.habits.where('userId').equals(user.id).toArray();
-    setHabits(local);
-    queueMicrotask(() => {
-      local.forEach(h => {
-        if (h.recordatorioHora) {
-          void scheduleHabitReminder(h.id, h.nombre, h.recordatorioHora);
-        }
-      });
-    });
-  }
-
-  async function loadLocalLogs() {
-    const local = await db.habitLogs.toArray();
-    setLogs(local);
-  }
-
-  async function loadLocalBadges() {
-    const local = await db.badges.toArray();
-    setBadges(local);
-  }
-
-  async function loadLocalPoints() {
-    if (!user) return;
-    const local = await db.pointEntries.where('userId').equals(user.id).toArray();
-    setPointEntries(local);
-    setTotalPoints(calcularTotalPuntos(local));
-  }
-
+    setLoading(true);
+    cargarTodo(user.id)
+      .catch((err) => {
+        loadedForUserId = null;
+        console.error('Error loading habits:', err);
+      })
+      .finally(() => setLoading(false));
+  }, [user, setLoading]);
 }

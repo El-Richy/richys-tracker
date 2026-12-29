@@ -10,6 +10,7 @@ import type {
   Task,
 } from '../types';
 import { db } from '../db';
+import { getLocalDateStr } from '../utils/dateUtils';
 import { assertImportableBackupSize, validateBackupRecord } from './backupValidate';
 
 export { MAX_IMPORT_BYTES } from './backupValidate';
@@ -68,7 +69,7 @@ export async function collectBackup(user: LocalUser): Promise<BackupPayload> {
 }
 
 function backupFilename(): string {
-  return `richys-tracker-export-${new Date().toISOString().split('T')[0]}.json`;
+  return `richys-tracker-export-${getLocalDateStr()}.json`;
 }
 
 function isShareCanceled(error: unknown): boolean {

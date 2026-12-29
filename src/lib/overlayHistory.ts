@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { confirmDiscard } from './unsaved.ts';
 
 let openOverlays = 0;
 let expectingClosePop = false;
@@ -39,6 +40,10 @@ export function useOverlayHistory(isOpen: boolean, onClose: () => void): void {
 
     const onPop = () => {
       if (!ownsEntry.current) return;
+      if (!confirmDiscard()) {
+        window.history.pushState({ ...window.history.state, overlay: true }, '');
+        return;
+      }
       ownsEntry.current = false;
       onCloseRef.current();
       queueMicrotask(() => {

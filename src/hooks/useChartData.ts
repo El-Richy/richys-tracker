@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useHabitStore } from '../store';
-import { getLocalDateStr, subtractDays, getDateRange, getDiaCorto, getFechaCorta, getDayOfWeekFromStr } from '../utils/dateUtils';
+import { useToday } from './useToday';
+import { subtractDays, getDateRange, getDiaCorto, getFechaCorta, getDayOfWeekFromStr } from '../utils/dateUtils';
 
 // ─── Tipos para gráficos ─────────────────────────────────
 
@@ -24,6 +25,7 @@ export interface MonthlyDataPoint {
 export function useChartData() {
   const habits = useHabitStore((s) => s.habits);
   const logs = useHabitStore((s) => s.logs);
+  const hoy = useToday();
 
   // ─── Optimización: Mapa de logs para búsqueda rápida (O(1)) ───
   const logMap = useMemo(() => {
@@ -39,7 +41,6 @@ export function useChartData() {
   // ─── Datos semanales (BarChart apilado) ──────────────────
 
   const weeklyData = useMemo((): WeeklyDataPoint[] => {
-    const hoy = getLocalDateStr();
     const hace7 = subtractDays(hoy, 6);
     const rango = getDateRange(hace7, hoy);
 
@@ -59,12 +60,11 @@ export function useChartData() {
 
       return point;
     });
-  }, [habits, logMap]);
+  }, [habits, logMap, hoy]);
 
   // ─── Datos mensuales (AreaChart de %) ────────────────────
 
   const monthlyData = useMemo((): MonthlyDataPoint[] => {
-    const hoy = getLocalDateStr();
     const hace30 = subtractDays(hoy, 29);
     const rango = getDateRange(hace30, hoy);
 
@@ -88,7 +88,7 @@ export function useChartData() {
 
       return { fecha, label: getFechaCorta(fecha), porcentaje };
     });
-  }, [habits, logMap]);
+  }, [habits, logMap, hoy]);
 
   // ─── Colores para barras ─────────────────────────────────
 
@@ -102,7 +102,6 @@ export function useChartData() {
   // ─── Resumen del día ─────────────────────────────────────
 
   const resumenHoy = useMemo(() => {
-    const hoy = getLocalDateStr();
     const dow = getDayOfWeekFromStr(hoy);
 
     const habitosHoy = habits.filter((h) => h.diasActivos.includes(dow));
@@ -118,7 +117,7 @@ export function useChartData() {
           ? Math.round((completadosHoy.length / habitosHoy.length) * 100)
           : 100,
     };
-  }, [habits, logMap]);
+  }, [habits, logMap, hoy]);
 
   return {
     weeklyData,

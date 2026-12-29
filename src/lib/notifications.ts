@@ -1,23 +1,40 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { db } from '../db';
+import { useAuthStore } from '../store/authStore';
+import { getLocalDateStr } from '../utils/dateUtils';
+import { nextFire, planReminders, type Reminder } from './reminderPlan';
 
-interface ReminderPlugin {
-  requestAndSchedule(options: {
-    id: number;
-    title: string;
-    body: string;
-    hour: number;
-    minute: number;
-    confirm: boolean;
-  }): Promise<{ ok: boolean; exact?: boolean; reason?: string }>;
-  cancel(options: { id: number }): Promise<void>;
-  cancelAll(): Promise<void>;
+interface NativeReminder {
+  id: number;
+  title: string;
+  body: string;
+  hour: number;
+  minute: number;
+  days: number[];
+  date: string | null;
+  from: string | null;
+  /** Si el teléfono estaba apagado a la hora, avisa al encender. */
+  late: boolean;
 }
 
-const Reminder = registerPlugin<ReminderPlugin>('Reminder');
+interface ReminderPlugin {
+  /** Reemplaza todos los avisos del teléfono por estos. */
+  sync(options: {
+    reminders: NativeReminder[];
+    ask: boolean;
+    confirm: string | null;
+  }): Promise<{ ok: boolean; exact?: boolean }>;
+}
+
+const NativeReminders = registerPlugin<ReminderPlugin>('Reminder');
+
+const TITLE = "Richy's Tracker";
 
 function isNativePlatform(): boolean {
   return Capacitor.isNativePlatform();
 }
+
+const PREFIX: Record<Reminder['kind'], number> = { habit: 1, task: 2, risk: 3 };
 
 /**
  * FNV-1a hash del UUID (32 bits) reducido a un espacio de 90 000 valores
@@ -34,125 +51,72 @@ function hashId(uuid: string, prefix: number): number {
   return prefix * 100000 + num;
 }
 
-const HABIT_PREFIX = 1;
-const TASK_PREFIX = 2;
-const RISK_PREFIX = 3;
-
-let nativeScheduleQueue: Promise<void> = Promise.resolve();
-
-function enqueueNativeSchedule(work: () => Promise<void>): Promise<void> {
-  const run = nativeScheduleQueue.then(work, work);
-  nativeScheduleQueue = run.then(() => undefined, () => undefined);
-  return run;
+async function applyNative(plan: Reminder[], ask: boolean, confirm: string | null): Promise<boolean> {
+  const result = await NativeReminders.sync({
+    reminders: plan.map(({ key, kind, body, hour, minute, days, date, from }) => ({
+      id: hashId(key, PREFIX[kind]),
+      title: TITLE,
+      body,
+      hour,
+      minute,
+      days,
+      date,
+      from,
+      late: kind === 'task',
+    })),
+    ask,
+    confirm,
+  });
+  return result.ok;
 }
 
-async function nativeSchedule(
-  id: number,
-  title: string,
-  body: string,
-  hour: number,
-  minute: number,
-  reportFailure: boolean,
-): Promise<void> {
+// ── Web (setTimeout + Notification API; solo con la app abierta) ─────────
+
+const HOUR_MS = 60 * 60 * 1000;
+let webPlan: Reminder[] = [];
+let webTimer: ReturnType<typeof setTimeout> | undefined;
+
+async function showWeb(body: string): Promise<void> {
+  if (Notification.permission !== 'granted') return;
+  const options = { body, icon: `${import.meta.env.BASE_URL}favicon.png` };
   try {
-    await enqueueNativeSchedule(async () => {
-      const result = await Reminder.requestAndSchedule({
-        id,
-        title,
-        body,
-        hour,
-        minute,
-        confirm: reportFailure,
-      });
-      if (result.ok) return;
-      if (reportFailure) {
-        if (result.reason === 'notifications') {
-          alert('Para que el recordatorio suene, aceptá las notificaciones de Richy\'s Tracker.');
-        } else {
-          alert('No se pudo activar el recordatorio. Revisá que las notificaciones y las alarmas estén permitidas.');
-        }
-      }
-    });
+    // Chrome en Android solo deja mostrar avisos a través del service worker.
+    const registration = await navigator.serviceWorker?.getRegistration();
+    if (registration) await registration.showNotification(TITLE, options);
+    else new Notification(TITLE, options);
   } catch (error) {
-    console.error('[notifications] Failed to schedule native reminder', error);
-    if (reportFailure) {
-      alert('No se pudo activar el recordatorio. Revisá que las notificaciones y las alarmas estén permitidas.');
-    }
+    console.error('[notifications] Failed to show web notification', error);
   }
 }
 
-async function nativeCancel(ids: number[]): Promise<void> {
-  if (ids.length === 0) return;
-  await enqueueNativeSchedule(async () => {
-    try {
-      await Promise.all(ids.map((id) => Reminder.cancel({ id })));
-    } catch (error) {
-      console.error('[notifications] Failed to cancel native reminders', error);
-    }
-  });
-}
-
-async function nativeCancelAll(): Promise<void> {
-  await enqueueNativeSchedule(async () => {
-    try {
-      await Reminder.cancelAll();
-    } catch (error) {
-      console.error('[notifications] Failed to cancel all native reminders', error);
-    }
-  });
-}
-
-// ── Web (setTimeout + Notification API) ─────────────────
-
-const activeWebTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
-
-function webSchedule(
-  key: string,
-  hour: number,
-  minute: number,
-  body: string,
-): void {
-  if (typeof Notification === 'undefined') return;
-  cancelWebTimeout(key);
+function armWeb(): void {
+  clearTimeout(webTimer);
   const now = new Date();
-  const target = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-    hour,
-    minute,
-    0,
-    0,
-  );
-  let ms = target.getTime() - now.getTime();
-  if (ms < 0) ms += 24 * 60 * 60 * 1000;
-
-  const timer = setTimeout(() => {
-    if (Notification.permission === 'granted') {
-      new Notification("Richy's Tracker", { body, icon: '/favicon.svg' });
+  const upcoming = webPlan
+    .map((reminder) => ({ reminder, at: nextFire(reminder, now)?.getTime() ?? Infinity }))
+    .filter(({ at }) => at !== Infinity);
+  if (upcoming.length === 0) return;
+  const next = Math.min(...upcoming.map(({ at }) => at));
+  // Tramos cortos: setTimeout se desborda pasados 24 días y se atrasa si el equipo duerme.
+  webTimer = setTimeout(() => {
+    const lateBy = Date.now() - next;
+    if (lateBy >= 0) {
+      for (const { reminder, at } of upcoming) {
+        if (at === next && (lateBy < HOUR_MS || reminder.kind === 'task')) void showWeb(reminder.body);
+      }
     }
-    webSchedule(key, hour, minute, body);
-  }, ms);
-  activeWebTimeouts.set(key, timer);
+    armWeb();
+  }, Math.min(next - now.getTime(), HOUR_MS));
 }
 
-function cancelWebTimeout(key: string): void {
-  const t = activeWebTimeouts.get(key);
-  if (t) {
-    clearTimeout(t);
-    activeWebTimeouts.delete(key);
+async function applyWeb(plan: Reminder[], ask: boolean): Promise<boolean> {
+  webPlan = plan;
+  if (typeof Notification === 'undefined') return false;
+  armWeb();
+  if (ask && plan.length > 0 && Notification.permission === 'default') {
+    await Notification.requestPermission();
   }
-}
-
-function cancelAllWebTimeouts(): void {
-  activeWebTimeouts.forEach((t) => clearTimeout(t));
-  activeWebTimeouts.clear();
-}
-
-function parseHourMinute(hora: string): { hour: number; minute: number } | null {
-  const [h, m] = hora.split(':').map(Number);
-  if (isNaN(h) || isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) return null;
-  return { hour: h, minute: m };
+  return Notification.permission === 'granted';
 }
 
 // ── API pública ─────────────────────────────────────────
@@ -168,76 +132,53 @@ export function notificationBlockReason(): string | null {
   return null;
 }
 
-async function ensureCanSchedule(): Promise<boolean> {
-  if (!('Notification' in window)) return false;
-  if (Notification.permission === 'granted') return true;
-  if (Notification.permission === 'denied') return false;
-  const result = await Notification.requestPermission();
-  return result === 'granted';
+async function readPlan(): Promise<Reminder[]> {
+  const user = useAuthStore.getState().user;
+  if (!user) return [];
+  const now = new Date();
+  const [habits, tasks, logs, streaks] = await Promise.all([
+    db.habits.where('userId').equals(user.id).toArray(),
+    db.tasks.where('userId').equals(user.id).toArray(),
+    db.habitLogs.where('fecha').equals(getLocalDateStr(now)).toArray(),
+    db.streaks.toArray(),
+  ]);
+  return planReminders({ habits, tasks, logs, streaks, now });
 }
 
-export async function scheduleHabitReminder(
-  habitId: string,
-  habitName: string,
-  hora: string,
-  reportFailure = false,
-): Promise<void> {
-  const parsed = parseHourMinute(hora);
-  if (!parsed) return;
-  if (isNativePlatform()) {
-    await nativeSchedule(hashId(habitId, HABIT_PREFIX), "Richy's Tracker", `⏰ Es hora de: ${habitName}`, parsed.hour, parsed.minute, reportFailure);
-    return;
-  }
-  if (!(await ensureCanSchedule())) return;
-  webSchedule(habitId, parsed.hour, parsed.minute, `⏰ Es hora de: ${habitName}`);
+let queue: Promise<void> = Promise.resolve();
+let lastApplied = '';
+
+interface SyncOptions {
+  /** Pedir permiso de notificaciones si falta. */
+  ask?: boolean;
+  /** La persona acaba de guardar este aviso: se confirma, o se explica por qué no sonará. */
+  confirm?: string | null;
 }
 
-export async function scheduleTaskReminder(
-  taskId: string,
-  taskTitle: string,
-  hora: string,
-  reportFailure = false,
-): Promise<void> {
-  const parsed = parseHourMinute(hora);
-  if (!parsed) return;
-  if (isNativePlatform()) {
-    await nativeSchedule(hashId(taskId, TASK_PREFIX), "Richy's Tracker", `📌 ${taskTitle}`, parsed.hour, parsed.minute, reportFailure);
-    return;
-  }
-  if (!(await ensureCanSchedule())) return;
-  webSchedule(taskId, parsed.hour, parsed.minute, `📌 ${taskTitle}`);
+/**
+ * Deja programado exactamente lo que dicen los datos guardados y cancela lo
+ * demás. Se llama después de cualquier cambio en hábitos, tareas o marcas.
+ */
+export function syncReminders({ ask = false, confirm = null }: SyncOptions = {}): Promise<void> {
+  // En fila y leyendo dentro de su turno: el último cambio siempre gana.
+  queue = queue.then(async () => {
+    try {
+      const plan = await readPlan();
+      const signature = JSON.stringify(plan);
+      if (signature === lastApplied && !ask && !confirm) return;
+      const ok = isNativePlatform()
+        ? await applyNative(plan, ask, confirm)
+        : await applyWeb(plan, ask);
+      lastApplied = signature;
+      if (!ok && confirm && isNativePlatform()) {
+        alert("Para que el recordatorio suene, acepta las notificaciones de Richy's Tracker.");
+      }
+    } catch (error) {
+      console.error('[notifications] Failed to sync reminders', error);
+      if (confirm) {
+        alert('No se pudo activar el recordatorio. Revisa que las notificaciones y las alarmas estén permitidas.');
+      }
+    }
+  });
+  return queue;
 }
-
-export async function scheduleRiskReminder(
-  habitId: string,
-  habitName: string,
-): Promise<void> {
-  if (isNativePlatform()) {
-    await nativeSchedule(hashId(habitId + ':risk', RISK_PREFIX), "Richy's Tracker", `⚠️ Tu racha de ${habitName} termina hoy`, 22, 0, false);
-    return;
-  }
-  if (!(await ensureCanSchedule())) return;
-  webSchedule(habitId + ':risk', 22, 0, `⚠️ Tu racha de ${habitName} termina hoy`);
-}
-
-export async function cancelReminders(id: string): Promise<void> {
-  if (isNativePlatform()) {
-    await nativeCancel([
-      hashId(id, HABIT_PREFIX),
-      hashId(id, TASK_PREFIX),
-      hashId(id + ':risk', RISK_PREFIX),
-    ]);
-  } else {
-    cancelWebTimeout(id);
-    cancelWebTimeout(id + ':risk');
-  }
-}
-
-export async function cancelAllReminders(): Promise<void> {
-  if (isNativePlatform()) {
-    await nativeCancelAll();
-  } else {
-    cancelAllWebTimeouts();
-  }
-}
-

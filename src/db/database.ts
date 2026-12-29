@@ -1,4 +1,5 @@
 import Dexie, { type Table } from 'dexie';
+import { withReminderDate } from '../lib/reminderPlan';
 import type { Habit, HabitLog, Streak, Badge, PointEntry, Task, JournalEntry } from '../types';
 
 export class TrackerDB extends Dexie {
@@ -67,6 +68,13 @@ export class TrackerDB extends Dexie {
       tasks: 'id, userId, completada, prioridad',
       journalEntries: 'id, userId, creadoEn',
     });
+
+    // Antes, una tarea con hora sonaba todos los días. Ahora tiene un solo día.
+    this.version(7).stores({}).upgrade((tx) =>
+      tx.table<Task>('tasks').toCollection().modify((task, ref) => {
+        ref.value = withReminderDate(task);
+      }),
+    );
   }
 }
 

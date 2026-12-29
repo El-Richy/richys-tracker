@@ -1,7 +1,9 @@
 import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { useChartData } from '../hooks/useChartData';
+import { useToday } from '../hooks/useToday';
 import { useHabitStore } from '../store';
+import { subtractDays } from '../utils/dateUtils';
 import { DaySummary } from '../components/metrics/DaySummary';
 import { WeeklyChart } from '../components/metrics/WeeklyChart';
 import { MonthlyChart } from '../components/metrics/MonthlyChart';
@@ -23,21 +25,19 @@ export function MetricsPage({ onBack }: MetricsPageProps) {
   const [chartView, setChartView] = useState<ChartView>('semanal');
 
   const logs = useHabitStore((s) => s.logs);
+  const today = useToday();
 
   // Mejora 5: Mapa de calor de los últimos 35 días (5 semanas completas)
   const heatmapData = useMemo(() => {
     return Array.from({ length: 35 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (34 - i));
-      const dateStr = d.toISOString().split('T')[0];
+      const dateStr = subtractDays(today, 34 - i);
       const dayLogs = logs.filter((l) => l.fecha === dateStr && l.completado);
       return {
         count: dayLogs.length,
-        date: d,
         dateStr,
       };
     });
-  }, [logs]);
+  }, [logs, today]);
 
   const maxCount = useMemo(() => {
     return Math.max(...heatmapData.map((d: { count: number }) => d.count), 1);

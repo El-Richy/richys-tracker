@@ -5,12 +5,13 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import androidx.core.content.ContextCompat;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import java.util.Locale;
+import org.json.JSONException;
 
 @CapacitorPlugin(name = "Reminder")
 public class ReminderPlugin extends Plugin {
@@ -23,50 +24,40 @@ public class ReminderPlugin extends Plugin {
         instance = this;
     }
 
+    /** Reemplaza todos los avisos. Se programan aunque falte el permiso: sonarán cuando se conceda. */
     @PluginMethod
-    public void requestAndSchedule(PluginCall call) {
-        Integer id = call.getInt("id");
-        Integer hour = call.getInt("hour");
-        Integer minute = call.getInt("minute");
-        if (id == null || hour == null || minute == null) {
-            call.reject("id, hour and minute are required");
+    public void sync(PluginCall call) {
+        JSArray reminders = call.getArray("reminders");
+        if (reminders == null) {
+            call.reject("reminders is required");
             return;
         }
-        if (needsNotificationPermission()) {
+        try {
+            ReminderStore.ensureChannel(getContext());
+            ReminderStore.sync(getContext(), reminders);
+        } catch (JSONException e) {
+            call.reject("invalid reminders", e);
+            return;
+        }
+        if (!needsNotificationPermission()) {
+            finishSync(getContext(), call);
+            return;
+        }
+        if (Boolean.TRUE.equals(call.getBoolean("ask", false)) && reminders.length() > 0) {
             pending = call;
             ((MainActivity) getActivity()).requestNotificationPermission();
             return;
         }
-        finishSchedule(call);
-    }
-
-    @PluginMethod
-    public void cancel(PluginCall call) {
-        Integer id = call.getInt("id");
-        if (id != null) {
-            ReminderStore.cancelAlarm(getContext(), id);
-        }
-        call.resolve();
-    }
-
-    @PluginMethod
-    public void cancelAll(PluginCall call) {
-        ReminderStore.cancelAll(getContext());
-        call.resolve();
+        resolveDenied(call);
     }
 
     static void onNotificationPermissionResult(boolean granted) {
         PluginCall call = pending;
         pending = null;
         if (call == null) return;
-        if (!granted) {
-            JSObject result = new JSObject();
-            result.put("ok", false);
-            result.put("reason", "notifications");
-            call.resolve(result);
-            return;
-        }
-        finishSchedule(call);
+        ReminderPlugin plugin = instance;
+        if (granted && plugin != null) finishSync(plugin.getContext(), call);
+        else resolveDenied(call);
     }
 
     private boolean needsNotificationPermission() {
@@ -75,38 +66,18 @@ public class ReminderPlugin extends Plugin {
             != PackageManager.PERMISSION_GRANTED;
     }
 
-    private static void finishSchedule(PluginCall call) {
-        ReminderPlugin plugin = instance;
-        if (plugin == null) {
-            call.reject("reminder plugin unavailable");
-            return;
-        }
-        Integer id = call.getInt("id");
-        Integer hour = call.getInt("hour");
-        Integer minute = call.getInt("minute");
-        if (id == null || hour == null || minute == null) {
-            call.reject("id, hour and minute are required");
-            return;
-        }
-        String title = call.getString("title", "Richy's Tracker");
-        String body = call.getString("body", "");
-        boolean confirm = Boolean.TRUE.equals(call.getBoolean("confirm", false));
-        Context context = plugin.getContext();
-        ReminderStore.ensureChannel(context);
-        ReminderStore.save(context, id, title, body, hour, minute);
-        ReminderStore.scheduleAlarm(context, id, title, body, hour, minute);
+    private static void resolveDenied(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("ok", false);
+        call.resolve(result);
+    }
+
+    private static void finishSync(Context context, PluginCall call) {
         boolean exact = ReminderStore.canExact(context);
-        if (!exact && confirm) {
-            ReminderStore.requestExactSettings(context);
-        }
-        if (confirm) {
-            String time = String.format(Locale.getDefault(), "%02d:%02d", hour, minute);
-            ReminderStore.show(
-                context,
-                ReminderStore.CONFIRM_ID,
-                "Richy's Tracker",
-                "Recordatorio activado para las " + time
-            );
+        String confirm = call.getString("confirm");
+        if (confirm != null) {
+            if (!exact) ReminderStore.requestExactSettings(context);
+            ReminderStore.show(context, ReminderStore.CONFIRM_ID, "Recordatorio activado", confirm);
         }
         JSObject result = new JSObject();
         result.put("ok", true);

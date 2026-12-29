@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useHabitStore, useAuthStore, useTaskStore, useJournalStore } from '../../store';
 import { db } from '../../db';
 import { getLocalDateStr } from '../../utils/dateUtils';
-import { calcularRacha, detectarMilestone } from '../../utils/streakEngine';
+import { actualizarRacha, detectarMilestone } from '../../utils/streakEngine';
 import {
   crearEntradaPuntos,
   BONUS_POR_MILESTONE,
@@ -10,11 +10,7 @@ import {
   calcularPuntosHabito,
 } from '../../utils/pointsEngine';
 import { evaluarBadges } from '../../utils/badges';
-import { scheduleRiskReminder } from '../../lib/notifications';
-
-// Must cover calcularRacha's 365-day walk. A shorter window rewrites a
-// longer streak as broken on the next check.
-const MAX_LOG_DAYS = 365;
+import { syncReminders } from '../../lib/notifications';
 
 export function useHabitImpact() {
   const user = useAuthStore((s) => s.user);
@@ -28,42 +24,14 @@ export function useHabitImpact() {
     const store = useHabitStore.getState();
     if (!store.habits.length) return;
 
-    const logsPorHabito = new Map<string, Set<string>>();
-    store.logs.forEach(l => {
-      if (l.completado) {
-        if (!logsPorHabito.has(l.habitId)) logsPorHabito.set(l.habitId, new Set());
-        logsPorHabito.get(l.habitId)!.add(l.fecha);
-      }
-    });
-
-    const nuevasRachas = store.habits.map((habit) => {
-      const existing = store.streaks.find((s) => s.habitId === habit.id);
-      const fechas = logsPorHabito.get(habit.id) || new Set<string>();
-      const racha = calcularRacha(habit, fechas, existing?.rachaMaxima ?? 0);
-      if (racha.estado === 'en_riesgo' && racha.rachaActual > 0) {
-        scheduleRiskReminder(habit.id, habit.nombre);
-      }
-      return racha;
-    });
+    const nuevasRachas = store.habits.map((habit) =>
+      actualizarRacha(habit, store.logs, store.streaks.find((s) => s.habitId === habit.id)),
+    );
 
     setStreaksInStore(nuevasRachas);
     await db.streaks.bulkPut(nuevasRachas).catch(e => console.error('Dexie streak bulk error:', e));
+    void syncReminders();
   }, [setStreaksInStore]);
-
-  const getRecentLogDates = useCallback(async (habitId: string) => {
-    const hoy = new Date();
-    const limite = new Date(hoy);
-    limite.setDate(limite.getDate() - MAX_LOG_DAYS);
-    const limiteStr = getLocalDateStr(limite);
-
-    const logs = await db.habitLogs
-      .where('habitId')
-      .equals(habitId)
-      .filter(l => l.fecha >= limiteStr)
-      .toArray();
-
-    return new Set(logs.filter(l => l.completado).map(l => l.fecha));
-  }, []);
 
   const procesarPostCheck = useCallback(async (habitId: string, completado: boolean, fecha?: string) => {
     if (!user) return;
@@ -73,11 +41,10 @@ export function useHabitImpact() {
 
     const targetDate = fecha || getLocalDateStr();
 
-    const fechasCompletas = await getRecentLogDates(habitId);
     const existingStreak = store.streaks.find(s => s.habitId === habitId);
     const rachaAnterior = existingStreak?.rachaActual ?? 0;
 
-    const nuevaRacha = calcularRacha(habit, fechasCompletas, existingStreak?.rachaMaxima ?? 0);
+    const nuevaRacha = actualizarRacha(habit, store.logs, existingStreak);
     upsertStreakInStore(nuevaRacha);
 
     await db.transaction('rw', [db.streaks, db.pointEntries], async () => {
@@ -130,6 +97,8 @@ export function useHabitImpact() {
       }
     });
 
+    void syncReminders();
+
     const taskStore = useTaskStore.getState();
     const journalStore = useJournalStore.getState();
     const postImpactStore = useHabitStore.getState();
@@ -151,7 +120,7 @@ export function useHabitImpact() {
       addBadgesInStore(nuevosBadges);
       await db.badges.bulkAdd(nuevosBadges).catch(() => {});
     }
-  }, [user, upsertStreakInStore, addPointEntryInStore, addBadgesInStore, getRecentLogDates]);
+  }, [user, upsertStreakInStore, addPointEntryInStore, addBadgesInStore]);
 
   const confirmBadgeSeen = useCallback(async (badgeId: string) => {
     markBadgeAsSeenInStore(badgeId);

@@ -2,6 +2,7 @@ import { useState, useRef, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuthStore, useHabitStore } from '../store';
 import { db } from '../db';
+import { withReminderDate } from '../lib/reminderPlan';
 import { calcularTotalPuntos } from '../utils/pointsEngine';
 import {
   collectBackup,
@@ -9,7 +10,7 @@ import {
   shareOrDownloadBackup,
   type BackupPayload,
 } from '../lib/backup';
-import { cancelAllReminders } from '../lib/notifications';
+import { syncReminders } from '../lib/notifications';
 
 const MetricsPage = lazy(() =>
   import('./MetricsPage').then((mod) => ({ default: mod.MetricsPage }))
@@ -26,7 +27,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
 
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
-  const [confirmReset, setConfirmReset] = useState<'none' | 'streaks' | 'points' | 'app'>('none');
+  const [confirmReset, setConfirmReset] = useState<'none' | 'streaks' | 'points' | 'app' | 'logout'>('none');
 
   const [newName, setNewName] = useState(user?.displayName || '');
   const [isSavingName, setIsSavingName] = useState(false);
@@ -62,7 +63,6 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
 
   async function applyBackup(data: BackupPayload) {
     if (!user) return;
-    await cancelAllReminders();
     await db.transaction('rw', db.tables, async () => {
       await db.habits.clear();
       await db.habitLogs.clear();
@@ -78,7 +78,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
       if (data.habitos?.length) await db.habits.bulkAdd(data.habitos.map(reasignar));
       if (data.logs?.length) await db.habitLogs.bulkAdd(data.logs);
       if (data.journal?.length) await db.journalEntries.bulkAdd(data.journal.map(reasignar));
-      if (data.tasks?.length) await db.tasks.bulkAdd(data.tasks.map(reasignar));
+      if (data.tasks?.length) await db.tasks.bulkAdd(data.tasks.map((task) => withReminderDate(reasignar(task), task)));
       if (data.streaks?.length) await db.streaks.bulkPut(data.streaks);
       if (data.badges?.length) await db.badges.bulkAdd(data.badges);
       if (data.pointEntries?.length) {
@@ -103,6 +103,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
     try {
       const data = await readBackupFile(file);
       await applyBackup(data);
+      await syncReminders();
       alert('Datos importados correctamente. La página se recargará.');
       window.location.reload();
     } catch (error) {
@@ -124,15 +125,17 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
   const resetStreaks = async () => {
     if (!user) return;
     try {
-      const streaks = await db.streaks.toArray();
-      for (const s of streaks) {
-        await db.streaks.update(s.habitId, {
-          rachaActual: 0,
-          rachaMaxima: 0,
-          estado: 'rota',
-          ultimoCheck: new Date().toISOString()
-        });
-      }
+      const habits = await db.habits.where('userId').equals(user.id).primaryKeys();
+      const reiniciadaEn = new Date().toISOString();
+      await db.streaks.bulkPut(habits.map((habitId) => ({
+        habitId,
+        rachaActual: 0,
+        rachaMaxima: 0,
+        estado: 'rota' as const,
+        ultimoCheck: '',
+        diasGraciaRestantes: 0,
+        reiniciadaEn,
+      })));
       setConfirmReset('none');
       window.location.reload();
     } catch (e) {
@@ -144,21 +147,28 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
     if (!user) return;
     try {
       await db.pointEntries.where('userId').equals(user.id).delete();
-      setTotalPoints(0);
+      useHabitStore.setState({ pointEntries: [], totalPoints: 0 });
       setConfirmReset('none');
     } catch (e) {
       console.error(e);
     }
   };
 
+  /** Sale a la bienvenida: sin usuario no queda ningún aviso programado. */
+  const leave = async () => {
+    logout();
+    await syncReminders();
+    window.history.replaceState(null, ''); // Al volver se empieza en Inicio.
+    window.location.reload();
+  };
+
   const resetApp = async () => {
     if (!user) return;
     try {
-      await cancelAllReminders();
       await db.delete();
       await db.open();
       localStorage.clear();
-      window.location.reload();
+      await leave();
     } catch (e) {
       console.error(e);
     }
@@ -290,7 +300,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
           </button>
         </div>
         <button
-          onClick={logout}
+          onClick={() => setConfirmReset('logout')}
           className="w-full py-4 rounded-xl bg-bg-card border border-border text-danger hover:bg-danger hover:text-white transition-all text-xs font-black uppercase tracking-widest"
         >
           Cerrar sesión
@@ -312,11 +322,13 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
             >
               <div className="text-5xl">🚨</div>
               <h3 className="text-xl font-black text-text-primary uppercase tracking-tighter">
-                {confirmReset === 'app' ? '¿Reiniciar App?' : '¿Confirmar Acción?'}
+                {confirmReset === 'app' ? '¿Reiniciar App?' : confirmReset === 'logout' ? '¿Cerrar sesión?' : '¿Confirmar Acción?'}
               </h3>
               <p className="text-sm text-text-secondary leading-relaxed">
                 {confirmReset === 'app'
                   ? 'Se eliminarán TODOS tus datos (hábitos, tareas, diario, puntos, rachas y badges). Esta acción es irreversible. Solo se puede recuperar con un respaldo ya guardado de hasta 25 MB.'
+                  : confirmReset === 'logout'
+                  ? 'Tus datos quedan guardados en este dispositivo y vuelven a aparecer cuando entres de nuevo. Mientras tanto no sonará ningún recordatorio.'
                   : `Esta acción es irreversible. Se borrarán tus datos de ${confirmReset === 'streaks' ? 'racha actual y récords históricos.' : 'puntuación acumulada.'}`
                 }
               </p>
@@ -326,10 +338,11 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
                     if (confirmReset === 'streaks') resetStreaks();
                     else if (confirmReset === 'points') resetPoints();
                     else if (confirmReset === 'app') resetApp();
+                    else if (confirmReset === 'logout') void leave();
                   }}
                   className="w-full py-4 rounded-2xl bg-danger text-white font-black uppercase tracking-widest text-xs active:scale-95 transition-transform"
                 >
-                  {confirmReset === 'app' ? 'Reiniciar todo' : 'Eliminar'}
+                  {confirmReset === 'app' ? 'Reiniciar todo' : confirmReset === 'logout' ? 'Cerrar sesión' : 'Reiniciar'}
                 </button>
                 <button
                   onClick={() => setConfirmReset('none')}
