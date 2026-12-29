@@ -5,13 +5,13 @@ App de hábitos y tareas que funciona **sin conexión, sin cuenta y sin servidor
 **Demo:** <https://el-richy.github.io/richys-tracker/> (PWA; en el navegador, «Instalar» o «Añadir a pantalla de inicio»).
 
 <p>
-  <img src="docs/screenshots/01-inicio.png" width="170" alt="Inicio: hábitos de hoy y tareas">
-  <img src="docs/screenshots/02-habitos.png" width="170" alt="Hábitos con rachas">
-  <img src="docs/screenshots/03-tareas.png" width="170" alt="Tareas con prioridad y subtareas">
+  <img src="docs/screenshots/01-inicio.png" width="170" alt="Hoy: la fogata y los hábitos del día">
+  <img src="docs/screenshots/02-habitos.png" width="170" alt="Hábitos con los últimos siete días unidos por una cuerda">
+  <img src="docs/screenshots/03-tareas.png" width="170" alt="Tareas con su fecha y su aviso">
   <img src="docs/screenshots/06-metricas.png" width="170" alt="Métricas semanales">
 </p>
 
-Más capturas en [`docs/screenshots/`](docs/screenshots): onboarding, diario y ajustes. Son datos ficticios cargados con la propia función de importar respaldo.
+Más capturas en [`docs/screenshots/`](docs/screenshots): bienvenida, diario y ajustes. Los datos son ficticios.
 
 ## El problema
 
@@ -19,6 +19,7 @@ Las apps de hábitos suelen pedir cuenta, guardar tus datos en un servidor ajeno
 
 ## La solución
 
+- **La fogata:** cada hábito de hoy es una brasa. Al marcarlo, una chispa la enciende y el fuego crece hasta completar el día. Toma el color que cada persona elige.
 - **Hábitos** con días activos, subtareas, prioridad y *días de gracia* para que un fallo no rompa la racha de inmediato. La racha tiene tres estados: activa, en riesgo y rota.
 - **Puntos y logros:** un punto por completar, bonos por hitos de racha (3, 7, 14, 30 y 100 días) y un catálogo de insignias (rachas, completados, número de hábitos, puntos).
 - **Tareas** con prioridad, fecha límite y subtareas.
@@ -38,6 +39,7 @@ React 19 + TypeScript + Vite · Tailwind CSS · Zustand (estado) · Dexie / Inde
 - **Validar antes de destruir.** Importar un respaldo vacía la base; por eso el importador rechaza un archivo incompleto *antes* de borrar nada, y hay pruebas para ese caso.
 - **Un motor de rachas aislado y probado.** Es una función pura con límite de 365 días y pruebas, separada de la interfaz; así se pudo corregir sin tocar pantallas.
 - **Auditar antes de congelar.** La v1 se cerró tras una auditoría técnica (`KNOWN_ISSUES.md` documenta lo que no se arregló y por qué), y se fijó Capacitor a una versión sin el aviso de seguridad conocido.
+- **Animar solo cuando pasa algo.** La fogata es un SVG movido por un resorte: responde al toque y, a los pocos segundos, deja de dibujar cuadros para no gastar batería. Con «reducir movimiento» activo, cambia sin animarse.
 
 ## Requisitos
 
@@ -75,15 +77,15 @@ Reiniciar la app borra los datos locales. Hace falta un respaldo ya guardado par
 ## Pruebas
 
 ```bash
-npm test      # node:test, 42 pruebas (rachas, respaldo, recordatorios, gestos)
+npm test      # node:test, 49 pruebas (rachas, respaldo, recordatorios, gestos, fogata)
 npm run lint
 ```
 
-Pasan, `lint` sin errores (1 aviso de `exhaustive-deps`) y `npm run build` compila (21 dic 2026).
+Pasan, `lint` sin avisos y `npm run build` compila (29 dic 2026).
 
 ## Licencia
 
-MIT. Ver [LICENSE](LICENSE).
+MIT. Ver [LICENSE](LICENSE). Las letras DM Sans y Space Grotesk usan la licencia SIL OFL 1.1; parte de los iconos son de [Lucide](https://lucide.dev) (ISC).
 
 ## Pendiente
 
@@ -91,7 +93,6 @@ Estado: **terminado (v1 congelada)**, publicado en la PWA de arriba.
 
 - Ramas remotas: solo `main` (la rama fusionada `release/v1-publish-fixes` se borró el 22 dic 2026).
 - `npm audit` de las herramientas de build, `USE_EXACT_ALARM` si se publica en Play y las versiones 4 y 5 de Dexie: ver `KNOWN_ISSUES.md`.
-- Un aviso de `react-hooks/exhaustive-deps` en el lint (sin errores).
 - Para el portafolio: la demo pública ya existe (GitHub Pages, responde 200 el 22 dic 2026). La APK está publicada en la release de GitHub del repo (confirmado por Sebas el 22 dic 2026).
 - La sección «Decisiones y lo que aprendí» se redactó a partir del historial de commits y de `KNOWN_ISSUES.md`; conviene que Sebas la reescriba con sus propias palabras.
 
