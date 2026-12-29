@@ -1,18 +1,27 @@
-# Problemas conocidos (v1 congelada)
+# Problemas conocidos
 
-Quedaron abiertos en el audit de publicación. No bloquean el snapshot de portafolio.
+Lo que sigue abierto y por qué. Nada de esto impide usar la app. Revisado el 29 dic 2026.
 
 ## H10 — Versiones 4 y 5 de Dexie
 
 En `src/db/database.ts` las versiones 4 y 5 copian los stores de la 3 sin cambiar el esquema. No las borres: Dexie ya las aplicó en bases existentes.
 
-## H11 — `npm audit` (herramientas de build)
+## H11 — `npm audit`
 
-`npm audit` marca issues high en Vite 6.4.1 y otros paquetes de build (dev server, PostCSS, lodash, etc.). No son RCE en la APK ni en la PWA ya construida. No corras `npm audit fix --force`. Revisarlo cuando se actualice Vite.
+El 29 dic 2026 marca 31 avisos (2 críticos y 12 altos).
+
+- Casi todos están en herramientas de desarrollo (Vite, PostCSS, `cross-spawn`, `tar`, etc.), que no van dentro de la APK ni de la PWA. Los de Vite afectan al servidor de desarrollo: no lo expongas a la red.
+- `lodash` sí llega a la app, a través de Recharts. Las funciones con aviso son `_.template`, `_.unset`, `_.omit` y `_.pullAt`. Recharts solo usa `omit`, con nombres fijos y en dos gráficos que esta app no tiene (Treemap y Funnel).
+
+No corras `npm audit fix --force`.
 
 ## H12 — `USE_EXACT_ALARM`
 
 `android/app/src/main/AndroidManifest.xml` declara `USE_EXACT_ALARM` para que los recordatorios lleguen a horario. En GitHub o sideload no hay problema. Play puede pedir justificación de calendario/alarma.
+
+## Cambio de zona horaria en Android
+
+Si cambias de zona horaria, los avisos ya programados conservan la hora de la zona anterior hasta que la app o el teléfono se vuelven a iniciar.
 
 ## PWA vs Android
 
@@ -22,4 +31,3 @@ En `src/db/database.ts` las versiones 4 y 5 copian los stores de la 3 sin cambia
 ## Otros
 
 - Las fotos del diario se guardan como data URL en IndexedDB y en el archivo de respaldo.
-- `android/app/build` es generado y está en `.gitignore`; el lint no debe escanearlo (ya está en los ignores de ESLint).

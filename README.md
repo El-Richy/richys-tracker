@@ -86,13 +86,3 @@ Pasan, `lint` sin avisos y `npm run build` compila (29 dic 2026).
 ## Licencia
 
 MIT. Ver [LICENSE](LICENSE). Las letras DM Sans y Space Grotesk usan la licencia SIL OFL 1.1; parte de los iconos son de [Lucide](https://lucide.dev) (ISC).
-
-## Pendiente
-
-Estado: **terminado (v1 congelada)**, publicado en la PWA de arriba.
-
-- Ramas remotas: solo `main` (la rama fusionada `release/v1-publish-fixes` se borró el 22 dic 2026).
-- `npm audit` de las herramientas de build, `USE_EXACT_ALARM` si se publica en Play y las versiones 4 y 5 de Dexie: ver `KNOWN_ISSUES.md`.
-- Para el portafolio: la demo pública ya existe (GitHub Pages, responde 200 el 22 dic 2026). La APK está publicada en la release de GitHub del repo (confirmado por Sebas el 22 dic 2026).
-- La sección «Decisiones y lo que aprendí» se redactó a partir del historial de commits y de `KNOWN_ISSUES.md`; conviene que Sebas la reescriba con sus propias palabras.
-
