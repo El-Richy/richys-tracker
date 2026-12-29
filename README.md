@@ -24,7 +24,7 @@ Las apps de hábitos suelen pedir cuenta, guardar tus datos en un servidor ajeno
 - **Tareas** con prioridad, fecha límite y subtareas.
 - **Diario y notas rápidas** con estado de ánimo y fotos.
 - **Métricas:** barras por semana y mes, y un mapa de intensidad de los últimos 35 días.
-- **Recordatorios** nativos en Android y notificaciones del navegador en la PWA.
+- **Recordatorios** nativos en Android y notificaciones del navegador en la PWA. Los de hábitos suenan en sus días activos, si faltan por hacer; los de tareas, una sola vez en su fecha.
 - **Respaldo en JSON** (exportar e importar, con validación antes de tocar los datos) para pasar la información entre la PWA y el teléfono.
 
 ## Stack
@@ -75,7 +75,7 @@ Reiniciar la app borra los datos locales. Hace falta un respaldo ya guardado par
 ## Pruebas
 
 ```bash
-npm test      # node:test, 31 pruebas (rachas, respaldo, notificaciones, gestos)
+npm test      # node:test, 42 pruebas (rachas, respaldo, recordatorios, gestos)
 npm run lint
 ```
 
