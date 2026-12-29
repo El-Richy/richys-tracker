@@ -12,14 +12,14 @@ export default defineConfig({
       includeAssets: ['favicon.png'],
       workbox: {
         globDirectory: 'dist',
-        globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
       },
       manifest: {
         name: "Richy's Tracker",
         short_name: 'Tracker',
         description: 'App de tracking de hábitos gamificada',
-        theme_color: '#0F0F0F',
-        background_color: '#0F0F0F',
+        theme_color: '#0f0c0a',
+        background_color: '#0f0c0a',
         display: 'standalone',
         start_url: './',
         scope: './',

@@ -11,8 +11,12 @@ const config: CapacitorConfig = {
     SplashScreen: {
       launchShowDuration: 0,
       launchAutoHide: false,
-      backgroundColor: '#0F0F0F',
+      backgroundColor: '#0f0c0a',
       showSpinner: false,
+    },
+    // La app siempre es oscura: hora y batería en claro.
+    SystemBars: {
+      style: 'DARK',
     },
   },
   android: {

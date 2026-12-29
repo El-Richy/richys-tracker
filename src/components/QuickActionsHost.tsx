@@ -1,3 +1,4 @@
+import { AnimatePresence } from 'framer-motion';
 import { useUiStore } from '../store';
 import { useJournal } from '../hooks/useJournal';
 import { JournalForm } from './JournalForm';
@@ -10,30 +11,29 @@ export function QuickActionsHost() {
   const { createEntry } = useJournal();
   useOverlayHistory(quickAction !== null, clearQuickAction);
 
-  if (quickAction === 'note') {
-    return (
-      <QuickNoteModal
-        onSubmit={(data) => {
-          void createEntry({ ...data, fotos: [] });
-          clearQuickAction();
-        }}
-        onClose={clearQuickAction}
-      />
-    );
-  }
-
-  if (quickAction === 'journal' || quickAction === 'photo') {
-    return (
-      <JournalForm
-        autoOpenCamera={quickAction === 'photo'}
-        onSubmit={(data) => {
-          void createEntry(data);
-          clearQuickAction();
-        }}
-        onClose={clearQuickAction}
-      />
-    );
-  }
-
-  return null;
+  return (
+    <AnimatePresence>
+      {quickAction === 'note' && (
+        <QuickNoteModal
+          key="note"
+          onSubmit={(data) => {
+            void createEntry({ ...data, fotos: [] });
+            clearQuickAction();
+          }}
+          onClose={clearQuickAction}
+        />
+      )}
+      {(quickAction === 'journal' || quickAction === 'photo') && (
+        <JournalForm
+          key={quickAction}
+          autoOpenCamera={quickAction === 'photo'}
+          onSubmit={(data) => {
+            void createEntry(data);
+            clearQuickAction();
+          }}
+          onClose={clearQuickAction}
+        />
+      )}
+    </AnimatePresence>
+  );
 }

@@ -7,7 +7,6 @@ import {
   ResponsiveContainer,
   CartesianGrid,
 } from 'recharts';
-import { motion } from 'framer-motion';
 import type { MonthlyDataPoint } from '../../hooks/useChartData';
 import { colors } from '../../theme/colors';
 
@@ -20,15 +19,8 @@ interface MonthlyChartProps {
  */
 export function MonthlyChart({ data }: MonthlyChartProps) {
   return (
-    <motion.div
-      className="bg-bg-card rounded-xl border border-border p-4"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.2 }}
-    >
-      <h3 className="text-sm font-semibold text-text-primary mb-4">
-        Últimos 30 días
-      </h3>
+    <section className="card p-4">
+      <h2 className="mb-4 text-lg">Últimos 30 días</h2>
       <ResponsiveContainer width="100%" height={180}>
         <AreaChart data={data}>
           <defs>
@@ -38,31 +30,30 @@ export function MonthlyChart({ data }: MonthlyChartProps) {
             </linearGradient>
           </defs>
           <CartesianGrid
-            strokeDasharray="3 3"
             stroke={colors.border}
             vertical={false}
           />
           <XAxis
             dataKey="label"
-            tick={{ fill: colors.textSecondary, fontSize: 9 }}
+            tick={{ fill: colors.textSecondary, fontSize: 12 }}
             axisLine={false}
             tickLine={false}
-            interval={4}
+            interval={6}
           />
           <YAxis
             domain={[0, 100]}
-            tick={{ fill: colors.textSecondary, fontSize: 11 }}
+            tick={{ fill: colors.textSecondary, fontSize: 13 }}
             axisLine={false}
             tickLine={false}
-            width={28}
+            width={42}
             tickFormatter={(v: number) => `${v}%`}
           />
           <Tooltip
             contentStyle={{
               backgroundColor: colors.bgElevated,
               border: `1px solid ${colors.border}`,
-              borderRadius: 8,
-              fontSize: 12,
+              borderRadius: 16,
+              fontSize: 14,
               color: colors.textPrimary,
             }}
             formatter={(value: number) => [`${value}%`, 'Completitud']}
@@ -76,6 +67,6 @@ export function MonthlyChart({ data }: MonthlyChartProps) {
           />
         </AreaChart>
       </ResponsiveContainer>
-    </motion.div>
+    </section>
   );
 }

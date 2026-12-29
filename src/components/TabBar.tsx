@@ -1,21 +1,21 @@
 import { useRef, type MouseEvent, type PointerEvent } from 'react';
-import { motion } from 'framer-motion';
 import { tabIndexFromClientX } from '../utils/swipeAxis';
+import { Icon, type IconName } from './ui/Icon';
 
 export type TabId = 'inicio' | 'tasks' | 'journal' | 'habits' | 'settings';
 
 interface Tab {
   id: TabId;
   label: string;
-  icon: string;
+  icon: IconName;
 }
 
 const TABS: Tab[] = [
-  { id: 'inicio', label: 'Inicio', icon: '🏠' },
-  { id: 'tasks', label: 'Tareas', icon: '✅' },
-  { id: 'journal', label: 'Diario', icon: '📓' },
-  { id: 'habits', label: 'Hábitos', icon: '🎯' },
-  { id: 'settings', label: 'Ajustes', icon: '⚙️' },
+  { id: 'inicio', label: 'Hoy', icon: 'sol' },
+  { id: 'tasks', label: 'Tareas', icon: 'lista' },
+  { id: 'journal', label: 'Diario', icon: 'libro' },
+  { id: 'habits', label: 'Hábitos', icon: 'lazo' },
+  { id: 'settings', label: 'Ajustes', icon: 'ajustes' },
 ];
 
 export const TAB_ORDER: TabId[] = TABS.map((tab) => tab.id);
@@ -82,8 +82,8 @@ export function TabBar({ activeTab, onTabChange }: TabBarProps) {
 
   return (
     <div
-      className="fixed bottom-0 inset-x-0 z-30 flex justify-center px-4 pointer-events-none"
-      style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+      className="fixed inset-x-0 bottom-0 z-30 flex justify-center px-3 pointer-events-none"
+      style={{ paddingBottom: 'max(16px, env(safe-area-inset-bottom))' }}
     >
       <div
         ref={pillRef}
@@ -95,8 +95,13 @@ export function TabBar({ activeTab, onTabChange }: TabBarProps) {
         onPointerUp={endScrub}
         onPointerCancel={endScrub}
         onClickCapture={handleClickCapture}
-        className="relative flex w-full max-w-sm pointer-events-auto touch-none rounded-full bg-bg-card border border-border py-1.5 px-1.5 shadow-lg"
+        className="glass relative isolate grid w-full max-w-[400px] grid-cols-5 rounded-full p-1.5 pointer-events-auto touch-none"
       >
+        <span
+          aria-hidden="true"
+          className="slider inset-y-1.5 left-1.5 -z-10 w-[calc((100%-12px)/5)]"
+          style={{ translate: `${TAB_ORDER.indexOf(activeTab) * 100}% 0` }}
+        />
         {TABS.map((tab) => {
           const isActive = activeTab === tab.id;
           return (
@@ -107,21 +112,12 @@ export function TabBar({ activeTab, onTabChange }: TabBarProps) {
               aria-selected={isActive}
               aria-label={tab.label}
               onClick={() => onTabChange(tab.id)}
-              className={`flex-1 flex flex-col items-center gap-0.5 py-1 transition-colors relative ${
-                isActive ? 'text-accent' : 'text-text-secondary'
+              className={`grid min-h-[52px] content-center justify-items-center gap-px rounded-full text-[13px] font-medium leading-tight transition-colors max-[359px]:text-[11px] ${
+                isActive ? 'text-text-primary' : 'text-text-secondary'
               }`}
             >
-              <span className="text-xl sm:text-lg">{tab.icon}</span>
-              <span className="text-[9px] sm:text-[10px] font-medium hidden min-[380px]:block truncate max-w-full px-1">
-                {tab.label}
-              </span>
-              {isActive && (
-                <motion.div
-                  className="absolute top-0 h-0.5 w-8 sm:w-12 bg-accent rounded-full"
-                  layoutId="tab-indicator"
-                  transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                />
-              )}
+              <span className={isActive ? 'text-accent-soft' : ''}><Icon name={tab.icon} /></span>
+              {tab.label}
             </button>
           );
         })}

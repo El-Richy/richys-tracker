@@ -1,8 +1,13 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { motion } from 'framer-motion';
 import { useAuthStore, ACCENT_COLORS } from '../store';
 import { applyAccentColor } from '../theme/accent';
 import { useFormField } from '../hooks/useFormField';
+import { Hearth } from './Hearth';
+import { FormError } from './ui/FormBits';
+import { Icon } from './ui/Icon';
+
+/** Letras que hacen falta para que la fogata arda del todo. */
+const COALS = 5;
 
 export function OnboardingForm() {
   const completeOnboarding = useAuthStore((s) => s.completeOnboarding);
@@ -20,103 +25,52 @@ export function OnboardingForm() {
     void completeOnboarding(name.trim(), color);
   }
 
-  function handleBlur() {
-    requireField(name, 'Pon tu nombre o apodo para continuar');
-  }
+  // La fogata prende a medida que se escribe el nombre.
+  const lit = Math.min(COALS, name.trim().length);
 
   return (
-    <motion.form
-      onSubmit={handleSubmit}
-      className="w-full max-w-sm space-y-5"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
-    >
-      {/* Nombre */}
-      <div>
-        <label
-          htmlFor="onboarding-name"
-          className="block text-sm text-text-secondary mb-1.5"
-        >
+    <form onSubmit={handleSubmit} noValidate>
+      <div aria-hidden="true" className="glow" style={{ opacity: 0.16 + (0.84 * lit) / COALS }} />
+      <Hearth lit={lit} total={COALS} className="mx-auto w-64" />
+      <h1 className="mt-3 text-center">Richy's Tracker</h1>
+      <p className="mt-1.5 text-center text-text-secondary">Cada hábito que cumples aviva tu fogata</p>
+
+      <div className="mt-8 space-y-5">
+        <label className="field">
           ¿Cómo te llamas?
+          <input
+            id="onboarding-name"
+            type="text"
+            value={name}
+            onChange={(e) => { setName(e.target.value); clearOnChange(); }}
+            placeholder="Tu nombre o apodo"
+            autoComplete="off"
+            maxLength={24}
+            className="input"
+          />
         </label>
-        <input
-          id="onboarding-name"
-          type="text"
-          value={name}
-          onChange={(e) => { setName(e.target.value); clearOnChange(); }}
-          onBlur={handleBlur}
-          placeholder="Tu nombre o apodo"
-          autoComplete="off"
-          autoFocus
-          maxLength={24}
-          aria-describedby="onboarding-name-error"
-          className="w-full px-4 py-3 rounded-lg bg-bg-card border border-border text-text-primary placeholder-text-secondary/50 focus:border-accent focus:outline-none transition-colors"
-        />
-      </div>
 
-      {/* Color */}
-      <div>
-        <span className="block text-sm text-text-secondary mb-2">
-          Elige tu color favorito
-        </span>
-        <div className="flex justify-between gap-2">
-          {ACCENT_COLORS.map((c) => {
-            const selected = color === c.value;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setColor(c.value)}
-                aria-label={c.label}
-                aria-pressed={selected}
-                className={`relative flex-1 aspect-square rounded-full transition-all ${
-                  selected
-                    ? 'ring-2 ring-offset-2 ring-offset-bg-primary scale-110'
-                    : 'hover:scale-105'
-                }`}
-                style={{
-                  backgroundColor: c.value,
-                  // El ring dinámico solo se aplica cuando está seleccionado.
-                  ...(selected ? { ['--tw-ring-color' as string]: c.value } : {}),
-                }}
-              >
-                {selected && (
-                  <span className="absolute inset-0 flex items-center justify-center text-white text-lg">
-                    ✓
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        <div role="group" aria-label="Color" className="flex justify-between gap-3">
+          {ACCENT_COLORS.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => setColor(c.value)}
+              aria-label={c.label}
+              aria-pressed={color === c.value}
+              className="grid h-12 w-12 place-items-center rounded-full text-on-accent transition-[scale] duration-500 ease-spring active:scale-90"
+              style={{ backgroundColor: c.value }}
+            >
+              {color === c.value && <Icon name="si" className="h-6 w-6 [stroke-width:3]" />}
+            </button>
+          ))}
         </div>
+
+        <FormError>{error}</FormError>
+
+        <button type="submit" className="btn btn-go">Empezar</button>
+        <p className="text-center text-sm text-text-secondary">Tus datos se guardan solo en este dispositivo</p>
       </div>
-
-      {/* Error */}
-      {error && (
-        <motion.p
-          id="onboarding-name-error"
-          className="text-danger text-sm text-center py-2 px-3 rounded-lg bg-danger/10"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          role="alert"
-        >
-          {error}
-        </motion.p>
-      )}
-
-      {/* Submit */}
-      <button
-        type="submit"
-        className="w-full py-3 rounded-lg font-semibold text-white hover:active:scale-[0.98] transition-all"
-        style={{ backgroundColor: color }}
-      >
-        Empezar →
-      </button>
-
-      <p className="text-center text-[10px] text-text-secondary/70 italic">
-        Tus datos se guardan solo en este dispositivo 🔒
-      </p>
-    </motion.form>
+    </form>
   );
 }

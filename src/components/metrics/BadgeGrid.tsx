@@ -1,61 +1,33 @@
-import { motion } from 'framer-motion';
 import { useHabitStore } from '../../store';
 import { BADGE_DEFINITIONS } from '../../utils/badges';
+import { Icon } from '../ui/Icon';
+import { badgeIcon } from './badgeIcon';
 
-/**
- * Grid de badges — muestra todos los badges posibles.
- * Los desbloqueados tienen color y brillo, los bloqueados son grises.
- */
+/** Todos los logros: los ganados encendidos y los demás apagados. */
 export function BadgeGrid() {
-  const unlockedBadges = useHabitStore((s) => s.badges);
-  const unlockedIds = new Set(unlockedBadges.map((b) => b.id));
+  const unlocked = useHabitStore((s) => s.badges);
+  const unlockedIds = new Set(unlocked.map((b) => b.id));
 
   return (
-    <motion.div
-      className="bg-bg-card rounded-xl border border-border p-4"
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: 0.4 }}
-    >
-      <h3 className="text-sm font-semibold text-text-primary mb-3">
-        🏆 Logros ({unlockedBadges.length}/{BADGE_DEFINITIONS.length})
-      </h3>
-
-      <div className="grid grid-cols-4 gap-3">
-        {BADGE_DEFINITIONS.map((badge, i) => {
+    <section className="card p-4">
+      <h2 className="text-lg">Logros</h2>
+      <p className="mt-1 text-text-secondary">{unlockedIds.size} de {BADGE_DEFINITIONS.length}</p>
+      <ul className="mt-5 grid grid-cols-3 gap-x-2 gap-y-5">
+        {BADGE_DEFINITIONS.map((badge) => {
           const isUnlocked = unlockedIds.has(badge.id);
-
           return (
-            <motion.div
-              key={badge.id}
-              className={`relative flex flex-col items-center text-center p-2 rounded-xl transition-colors ${
-                isUnlocked
-                  ? 'bg-bg-elevated'
-                  : 'bg-bg-primary/50 opacity-40'
-              }`}
-              initial={{ opacity: 0, scale: 0.8 }}
-              animate={{ opacity: isUnlocked ? 1 : 0.4, scale: 1 }}
-              transition={{ delay: 0.4 + i * 0.03 }}
-              title={`${badge.nombre}: ${badge.descripcion}`}
-            >
-              {/* Glow para desbloqueados */}
-              {isUnlocked && (
-                <div className="absolute inset-0 rounded-xl bg-accent/5 animate-pulse" />
-              )}
-
-              <span className={`text-2xl ${isUnlocked ? '' : 'grayscale'}`}>
-                {badge.icono}
+            <li key={badge.id} title={badge.descripcion} className="grid content-start justify-items-center text-center">
+              <span className={`grid h-14 w-14 place-items-center rounded-full ${isUnlocked ? 'bg-accent text-on-accent' : 'bg-white/5 text-text-secondary'}`}>
+                <Icon name={badgeIcon(badge.id)} className="h-6 w-6" />
               </span>
-              <p className="text-[9px] font-medium text-text-primary mt-1 leading-tight line-clamp-2">
-                {badge.nombre}
+              <p className={`mt-2 text-sm font-medium leading-tight ${isUnlocked ? '' : 'text-text-secondary'}`}>{badge.nombre}</p>
+              <p className="mt-0.5 text-[13px] leading-tight text-text-secondary">
+                {badge.condicion}<span className="sr-only">{isUnlocked ? ', ganado' : ', pendiente'}</span>
               </p>
-              <p className="text-[8px] text-text-secondary mt-0.5">
-                {badge.condicion}
-              </p>
-            </motion.div>
+            </li>
           );
         })}
-      </div>
-    </motion.div>
+      </ul>
+    </section>
   );
 }

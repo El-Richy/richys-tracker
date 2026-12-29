@@ -1,5 +1,6 @@
 import { useState, useRef, lazy, Suspense } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { ConfirmationDialog } from '../components/ConfirmationDialog';
+import { Icon, type IconName } from '../components/ui/Icon';
 import { useAuthStore, useHabitStore } from '../store';
 import { db } from '../db';
 import { withReminderDate } from '../lib/reminderPlan';
@@ -16,6 +17,61 @@ const MetricsPage = lazy(() =>
   import('./MetricsPage').then((mod) => ({ default: mod.MetricsPage }))
 );
 
+type Confirmation = 'streaks' | 'points' | 'app' | 'logout';
+
+const CONFIRMATIONS: Record<Confirmation, { title: string; message: string; action: string }> = {
+  streaks: {
+    title: '¿Reiniciar las rachas?',
+    message: 'Se borran las rachas actuales y los récords. No se puede deshacer.',
+    action: 'Reiniciar rachas',
+  },
+  points: {
+    title: '¿Reiniciar los puntos?',
+    message: 'Se borran los puntos acumulados y su historial. No se puede deshacer.',
+    action: 'Reiniciar puntos',
+  },
+  app: {
+    title: '¿Borrar todo?',
+    message: 'Se eliminan todos tus datos: hábitos, tareas, diario, puntos, rachas y logros. Solo se recuperan con un respaldo ya guardado de hasta 25 MB.',
+    action: 'Borrar todo',
+  },
+  logout: {
+    title: '¿Cerrar sesión?',
+    message: 'Tus datos quedan guardados en este dispositivo y vuelven a aparecer cuando entres de nuevo. Mientras tanto no sonará ningún recordatorio.',
+    action: 'Cerrar sesión',
+  },
+};
+
+interface SettingsRowProps {
+  icon: IconName;
+  label: string;
+  hint?: string;
+  onClick: () => void;
+  disabled?: boolean;
+  danger?: boolean;
+  chevron?: boolean;
+}
+
+function SettingsRow({ icon, label, hint, onClick, disabled, danger, chevron }: SettingsRowProps) {
+  return (
+    <li className="border-b border-border last:border-0">
+      <button
+        type="button"
+        onClick={onClick}
+        disabled={disabled}
+        className={`flex min-h-[60px] w-full items-center gap-3.5 px-4 py-2 text-left disabled:opacity-40 ${danger ? 'text-danger' : ''}`}
+      >
+        <span className={danger ? '' : 'text-accent-soft'}><Icon name={icon} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">{label}</span>
+          {hint && <span className="block text-sm text-text-secondary">{hint}</span>}
+        </span>
+        {chevron && <Icon name="abrir" className="h-5 w-5 text-text-secondary" />}
+      </button>
+    </li>
+  );
+}
+
 interface SettingsPageProps {
   activeSubPage: 'metrics' | null;
   onNavigateSubPage: (sub: 'metrics' | null) => void;
@@ -27,7 +83,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
 
   const [isExporting, setIsExporting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
-  const [confirmReset, setConfirmReset] = useState<'none' | 'streaks' | 'points' | 'app' | 'logout'>('none');
+  const [confirmReset, setConfirmReset] = useState<Confirmation | null>(null);
 
   const [newName, setNewName] = useState(user?.displayName || '');
   const [isSavingName, setIsSavingName] = useState(false);
@@ -36,7 +92,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
 
   if (activeSubPage === 'metrics') {
     return (
-      <Suspense fallback={<div className="min-h-screen bg-bg-primary" />}>
+      <Suspense fallback={<div className="min-h-screen" />}>
         <MetricsPage onBack={() => onNavigateSubPage(null)} />
       </Suspense>
     );
@@ -136,7 +192,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
         diasGraciaRestantes: 0,
         reiniciadaEn,
       })));
-      setConfirmReset('none');
+      setConfirmReset(null);
       window.location.reload();
     } catch (e) {
       console.error(e);
@@ -148,7 +204,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
     try {
       await db.pointEntries.where('userId').equals(user.id).delete();
       useHabitStore.setState({ pointEntries: [], totalPoints: 0 });
-      setConfirmReset('none');
+      setConfirmReset(null);
     } catch (e) {
       console.error(e);
     }
@@ -188,173 +244,102 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
     }
   };
 
+  function handleConfirm() {
+    if (confirmReset === 'streaks') void resetStreaks();
+    else if (confirmReset === 'points') void resetPoints();
+    else if (confirmReset === 'app') void resetApp();
+    else if (confirmReset === 'logout') void leave();
+  }
+
   return (
-    <div className="max-w-lg mx-auto px-4 pt-6 pb-24 space-y-6">
-      <div className="flex flex-col">
-        <h1 className="text-2xl font-bold text-text-primary">Ajustes</h1>
-        <p className="text-sm text-text-secondary mt-1">Configuración y seguimiento personal</p>
-      </div>
+    <div className="page">
+      <header data-enter className="mb-[22px]">
+        <h1>Ajustes</h1>
+      </header>
 
-      <div className="bg-gradient-to-br from-bg-card to-bg-elevated/40 rounded-3xl border border-border p-6 shadow-xl flex items-center justify-between">
-        <div className="space-y-1">
-          <p className="text-[10px] font-black text-accent uppercase tracking-widest">Tus Puntos de Vida</p>
-          <p className="text-4xl font-black text-text-primary tracking-tighter">⭐ {totalPoints}</p>
-        </div>
-        <div className="w-12 h-12 bg-accent/20 rounded-2xl flex items-center justify-center text-2xl animate-pulse">
-          🏆
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-3">
-        <button
-          onClick={() => onNavigateSubPage('metrics')}
-          className="w-full py-5 rounded-2xl bg-bg-card border border-border text-text-primary font-bold hover:bg-bg-elevated transition-all flex items-center justify-between px-6 shadow-sm active:scale-[0.98]"
-        >
-          <div className="flex items-center gap-4">
-            <span className="text-2xl">📊</span>
-            <div className="text-left">
-              <span className="block text-sm">Mis Métricas</span>
-              <span className="block text-[10px] text-text-secondary font-normal italic">Progreso y estadísticas detalladas</span>
-            </div>
+      <div className="space-y-8">
+        <div data-enter className="card">
+          <div className="flex items-center gap-3.5 px-4 py-5">
+            <span className="text-secondary"><Icon name="estrella" className="h-9 w-9" /></span>
+            <p className="font-display text-[40px] font-bold leading-none tracking-tight">
+              {totalPoints} <span className="font-sans text-base font-normal tracking-normal text-text-secondary">puntos</span>
+            </p>
           </div>
-          <span className="text-accent text-lg">→</span>
-        </button>
-      </div>
+          <ul className="border-t border-border">
+            <SettingsRow icon="grafico" label="Métricas" hint="Progreso, rachas y logros" chevron onClick={() => onNavigateSubPage('metrics')} />
+          </ul>
+        </div>
 
-      <div className="bg-bg-card rounded-2xl border border-border p-5 space-y-5 shadow-sm">
-        <h2 className="text-xs font-bold text-text-secondary uppercase tracking-widest flex items-center gap-2">
-          <span>👤</span> Mi Perfil
-        </h2>
-
-        <div className="space-y-4">
-          <div className="space-y-1">
-            <label className="text-[10px] text-text-secondary uppercase font-bold tracking-wider ml-1">Nombre / Apodo</label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                className="flex-1 bg-bg-primary border border-border px-4 py-2.5 rounded-xl text-sm text-text-primary focus:border-accent outline-none"
-              />
-              <button
-                onClick={saveDisplayName}
-                disabled={isSavingName || !newName.trim()}
-                className="px-6 rounded-xl bg-accent text-white text-xs font-bold hover:bg-accent/90 transition-all disabled:opacity-50"
-              >
-                {isSavingName ? '...' : 'OK'}
-              </button>
-            </div>
-          </div>
-
-          <button
-            onClick={handleExport}
-            disabled={isExporting}
-            className="w-full py-3.5 rounded-xl bg-bg-elevated text-text-primary hover:bg-bg-primary transition-all text-sm font-bold flex items-center justify-center gap-3 border border-border/50"
+        <section>
+          <h2 data-enter className="mb-3.5">Perfil</h2>
+          <form
+            data-enter
+            onSubmit={(e) => { e.preventDefault(); void saveDisplayName(); }}
+            className="flex items-end gap-2"
           >
-            {isExporting ? '...' : '📥 Exportar historial (JSON)'}
-          </button>
+            <label className="field flex-1">
+              Nombre o apodo
+              <input type="text" value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={24} autoComplete="off" className="input" />
+            </label>
+            <button
+              type="submit"
+              disabled={isSavingName || !newName.trim() || newName.trim() === user?.displayName}
+              className="btn btn-go !min-h-[50px] !w-auto"
+            >
+              Guardar
+            </button>
+          </form>
+        </section>
 
-          <div>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept="application/json,.json,text/plain"
-              onChange={handleImport}
-              className="sr-only"
+        <section>
+          <h2 data-enter className="mb-3.5">Respaldo</h2>
+          <ul data-enter className="card">
+            <SettingsRow
+              icon="descargar"
+              label={isExporting ? 'Exportando…' : 'Exportar'}
+              hint="Guarda todo en un archivo"
+              disabled={isExporting}
+              onClick={handleExport}
             />
-            <button
-              onClick={() => importInputRef.current?.click()}
+            <SettingsRow
+              icon="subir"
+              label={isImporting ? 'Importando…' : 'Importar'}
+              hint="Reemplaza lo que hay por un respaldo"
               disabled={isImporting}
-              className="w-full py-3.5 rounded-xl bg-bg-elevated text-text-primary hover:bg-bg-primary transition-all text-sm font-bold flex items-center justify-center gap-3 border border-border/50"
-            >
-              {isImporting ? '...' : '📤 Importar respaldo (JSON)'}
-            </button>
-          </div>
-        </div>
+              onClick={() => importInputRef.current?.click()}
+            />
+          </ul>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept="application/json,.json,text/plain"
+            onChange={handleImport}
+            className="hidden"
+          />
+        </section>
+
+        <section>
+          <h2 data-enter className="mb-3.5">Empezar de nuevo</h2>
+          <ul data-enter className="card">
+            <SettingsRow icon="llama" label="Reiniciar rachas" danger onClick={() => setConfirmReset('streaks')} />
+            <SettingsRow icon="estrella" label="Reiniciar puntos" danger onClick={() => setConfirmReset('points')} />
+            <SettingsRow icon="borrar" label="Borrar todo" danger onClick={() => setConfirmReset('app')} />
+          </ul>
+        </section>
+
+        <ul data-enter className="card">
+          <SettingsRow icon="salir" label="Cerrar sesión" onClick={() => setConfirmReset('logout')} />
+        </ul>
       </div>
 
-      <div className="bg-danger/5 rounded-2xl border border-danger/10 p-5 space-y-4">
-        <h2 className="text-[10px] font-black text-danger uppercase tracking-[0.2em] flex items-center gap-2">
-          <span>⚠️</span> Zona de Peligro
-        </h2>
-        <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-3">
-            <button
-              onClick={() => setConfirmReset('streaks')}
-              className="py-3 px-2 rounded-xl border border-danger/20 text-danger text-[10px] font-bold hover:bg-danger/10 transition-colors uppercase"
-            >
-              Reiniciar Rachas
-            </button>
-            <button
-              onClick={() => setConfirmReset('points')}
-              className="py-3 px-2 rounded-xl border border-danger/20 text-danger text-[10px] font-bold hover:bg-danger/10 transition-colors uppercase"
-            >
-              Reiniciar Puntos
-            </button>
-          </div>
-          <button
-            onClick={() => setConfirmReset('app')}
-            className="w-full py-3 rounded-xl border border-danger/20 text-danger text-[10px] font-bold hover:bg-danger/10 transition-colors uppercase"
-          >
-            Reiniciar App
-          </button>
-        </div>
-        <button
-          onClick={() => setConfirmReset('logout')}
-          className="w-full py-4 rounded-xl bg-bg-card border border-border text-danger hover:bg-danger hover:text-white transition-all text-xs font-black uppercase tracking-widest"
-        >
-          Cerrar sesión
-        </button>
-      </div>
-
-      <AnimatePresence>
-        {confirmReset !== 'none' && (
-          <motion.div
-            className="fixed inset-0 bg-black/90 z-[70] flex items-center justify-center p-6"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-          >
-            <motion.div
-              className="bg-bg-card border border-border rounded-3xl p-8 max-w-xs w-full shadow-2xl text-center space-y-5"
-              initial={{ scale: 0.9, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-            >
-              <div className="text-5xl">🚨</div>
-              <h3 className="text-xl font-black text-text-primary uppercase tracking-tighter">
-                {confirmReset === 'app' ? '¿Reiniciar App?' : confirmReset === 'logout' ? '¿Cerrar sesión?' : '¿Confirmar Acción?'}
-              </h3>
-              <p className="text-sm text-text-secondary leading-relaxed">
-                {confirmReset === 'app'
-                  ? 'Se eliminarán TODOS tus datos (hábitos, tareas, diario, puntos, rachas y badges). Esta acción es irreversible. Solo se puede recuperar con un respaldo ya guardado de hasta 25 MB.'
-                  : confirmReset === 'logout'
-                  ? 'Tus datos quedan guardados en este dispositivo y vuelven a aparecer cuando entres de nuevo. Mientras tanto no sonará ningún recordatorio.'
-                  : `Esta acción es irreversible. Se borrarán tus datos de ${confirmReset === 'streaks' ? 'racha actual y récords históricos.' : 'puntuación acumulada.'}`
-                }
-              </p>
-              <div className="flex flex-col gap-2 pt-4">
-                <button
-                  onClick={() => {
-                    if (confirmReset === 'streaks') resetStreaks();
-                    else if (confirmReset === 'points') resetPoints();
-                    else if (confirmReset === 'app') resetApp();
-                    else if (confirmReset === 'logout') void leave();
-                  }}
-                  className="w-full py-4 rounded-2xl bg-danger text-white font-black uppercase tracking-widest text-xs active:scale-95 transition-transform"
-                >
-                  {confirmReset === 'app' ? 'Reiniciar todo' : confirmReset === 'logout' ? 'Cerrar sesión' : 'Reiniciar'}
-                </button>
-                <button
-                  onClick={() => setConfirmReset('none')}
-                  className="w-full py-4 rounded-2xl bg-bg-elevated text-text-primary font-bold text-xs"
-                >
-                  Cancelar
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <ConfirmationDialog
+        open={confirmReset !== null}
+        title={confirmReset ? CONFIRMATIONS[confirmReset].title : ''}
+        message={confirmReset ? CONFIRMATIONS[confirmReset].message : ''}
+        confirmLabel={confirmReset ? CONFIRMATIONS[confirmReset].action : ''}
+        onConfirm={handleConfirm}
+        onCancel={() => setConfirmReset(null)}
+      />
     </div>
   );
 }

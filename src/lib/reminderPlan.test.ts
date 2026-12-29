@@ -4,9 +4,13 @@ import type { Habit, HabitLog, Streak, Task } from '../types';
 import {
   describeHabitReminder,
   describeTaskReminder,
+  formatDays,
+  formatShortDay,
+  habitFires,
   nextFire,
   planReminders,
   resolveReminderDate,
+  taskNote,
   withReminderDate,
   type Reminder,
 } from './reminderPlan.ts';
@@ -111,5 +115,31 @@ describe('textos del formulario', () => {
     assert.match(describeTaskReminder(task({ deadline: '2027-01-05' }), undefined, NOW) ?? '', /una sola vez: martes, 5 de enero/);
     assert.match(describeTaskReminder(task({ deadline: '2026-12-28' }), undefined, NOW) ?? '', /Ya pasó/);
     assert.equal(describeTaskReminder(task({ recordatorioHora: '' }), undefined, NOW), null);
+  });
+});
+
+describe('textos de las tarjetas', () => {
+  it('próximas veces de un hábito: solo sus días, y no hoy si ya está hecho', () => {
+    const days = (done: boolean) => habitFires('14:00', [2, 4], done, 3, NOW).map(formatShortDay);
+    assert.deepEqual(days(false), ['mar 29 dic', 'jue 31 dic', 'mar 5 ene']);
+    assert.deepEqual(days(true), ['jue 31 dic', 'mar 5 ene', 'jue 7 ene']);
+    assert.deepEqual(habitFires('14:00', [], false, 3, NOW), []);
+    assert.deepEqual(habitFires(null, [2], false, 3, NOW), []);
+  });
+
+  it('nombra los días de lunes a domingo', () => {
+    assert.equal(formatDays([5, 1, 3]), 'Lun, mié y vie');
+    assert.equal(formatDays([0]), 'Dom');
+    assert.equal(formatDays([0, 1, 2, 3, 4, 5, 6]), 'Todos los días');
+  });
+
+  it('dice qué pasa con el aviso de una tarea', () => {
+    const note = (over: Partial<Task>) => taskNote(task(over), NOW);
+    assert.match(note({ deadline: '2027-01-05' }).text, /^Avisa una vez: mar 5 ene, 2:00/);
+    assert.deepEqual(note({ deadline: '2026-12-28' }), { text: 'Venció el lun 28 dic', late: true });
+    assert.match(note({ deadline: '2026-12-29', recordatorioHora: '08:00' }).text, /^Ya avisó: mar 29 dic/);
+    assert.equal(note({ deadline: '2026-12-29', recordatorioHora: '' }).text, 'Para hoy, sin aviso');
+    assert.equal(note({ recordatorioHora: '' }).text, 'Sin aviso');
+    assert.equal(note({ deadline: '2026-12-28', completada: true }).text, 'Hecha');
   });
 });

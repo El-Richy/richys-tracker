@@ -159,12 +159,81 @@ export function describeHabitReminder(hora: string, dias: number[]): string | nu
   return `Sonará cada ${list}, ${clock}`;
 }
 
-export function describeTaskReminder(task: TaskTiming, previous?: TaskTiming, now: Date = new Date()): string | null {
+/** Momento en que suena una tarea tal como está en el formulario, aunque ya haya pasado. */
+export function taskFire(task: TaskTiming, previous?: TaskTiming, now: Date = new Date()): Date | null {
   const time = parseHourMinute(task.recordatorioHora);
   const date = taskReminderDate(withReminderDate(task, previous, now));
-  if (!time || !date) return null;
-  const when = at(date, time.hour, time.minute);
+  return time && date ? at(date, time.hour, time.minute) : null;
+}
+
+export function describeTaskReminder(task: TaskTiming, previous?: TaskTiming, now: Date = new Date()): string | null {
+  const when = taskFire(task, previous, now);
+  if (!when) return null;
   return when > now
     ? `Sonará una sola vez: ${formatFire(when)}`
     : `Ya pasó (${formatFire(when)}): no volverá a sonar.`;
+}
+
+/** Las próximas veces que suena un hábito. Si ya está hecho, hoy no cuenta. */
+export function habitFires(
+  hora: string | null | undefined,
+  dias: number[],
+  doneToday: boolean,
+  count: number,
+  now: Date = new Date(),
+): Date[] {
+  const time = parseHourMinute(hora);
+  if (!time) return [];
+  const today = getLocalDateStr(now);
+  const reminder = { ...time, days: dias, date: null, from: doneToday ? addDays(today, 1) : today };
+  const fires: Date[] = [];
+  for (let last = now; fires.length < count;) {
+    const next = nextFire(reminder, last);
+    if (!next) break;
+    fires.push(next);
+    last = next;
+  }
+  return fires;
+}
+
+/** "2:00 p. m." */
+export function formatClock(date: Date): string {
+  return date.toLocaleTimeString('es-CO', { hour: 'numeric', minute: '2-digit' });
+}
+
+/** "mar 5 ene" */
+export function formatShortDay(date: Date): string {
+  const part = (options: Intl.DateTimeFormatOptions) => date.toLocaleDateString('es-CO', options).replace('.', '');
+  return `${part({ weekday: 'short' })} ${date.getDate()} ${part({ month: 'short' })}`;
+}
+
+/** "Todos los días" o "Lun, mié y vie" */
+export function formatDays(dias: number[]): string {
+  if (dias.length === 0) return 'Ningún día';
+  if (dias.length === 7) return 'Todos los días';
+  const short = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+  const names = [...dias].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((d) => short[d]);
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
+  return list[0].toUpperCase() + list.slice(1);
+}
+
+/** Lo que dice la tarjeta de una tarea sobre su fecha y su aviso. */
+export function taskNote(
+  task: TaskTiming & Pick<Task, 'completada'>,
+  now: Date = new Date(),
+): { text: string; late: boolean } {
+  if (task.completada) return { text: 'Hecha', late: false };
+  const deadline = task.deadline ? at(task.deadline, 12, 0) : null;
+  if (deadline && task.deadline! < getLocalDateStr(now)) {
+    return { text: `Venció el ${formatShortDay(deadline)}`, late: true };
+  }
+  const fire = taskFire(task, task, now);
+  if (fire) {
+    return { text: `${fire > now ? 'Avisa una vez' : 'Ya avisó'}: ${formatShortDay(fire)}, ${formatClock(fire)}`, late: false };
+  }
+  if (deadline) {
+    const isToday = task.deadline === getLocalDateStr(now);
+    return { text: `${isToday ? 'Para hoy' : `Para el ${formatShortDay(deadline)}`}, sin aviso`, late: false };
+  }
+  return { text: 'Sin aviso', late: false };
 }

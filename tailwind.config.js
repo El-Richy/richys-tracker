@@ -1,27 +1,29 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: [
-    './index.html',
-    './src/**/*.{js,ts,jsx,tsx}',
-  ],
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   darkMode: 'class',
   theme: {
     extend: {
       colors: {
         accent: 'rgb(var(--accent-rgb) / <alpha-value>)',
-        secondary: '#E8C99A',
-        'bg-primary': '#0F0F0F',
-        'bg-card': '#1A1A1A',
-        'bg-elevated': '#242424',
-        'text-primary': '#F5F5F5',
-        'text-secondary': '#A3A3A3',
-        border: '#2A2A2A',
-        success: '#22C55E',
-        danger: '#EF4444',
+        'accent-soft': 'rgb(var(--accent-soft-rgb) / <alpha-value>)',
+        'on-accent': '#1c0d05',
+        secondary: '#e8c99a',
+        'bg-primary': '#0f0c0a',
+        'bg-card': '#1a1411',
+        'bg-elevated': '#2a211b',
+        'text-primary': '#f5f0e8',
+        'text-secondary': '#b7aea4',
+        border: '#ffffff17',
+        success: '#9ccf8f',
+        danger: '#ff7b6b',
+        late: '#ff9d7a',
       },
       fontFamily: {
-        sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['"DM Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        display: ['"Space Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
       },
+      transitionTimingFunction: { spring: 'var(--spring)' },
     },
   },
   plugins: [],

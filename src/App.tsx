@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { useAuthStore, useUiStore } from './store';
 import { SplashScreen } from './components/SplashScreen';
 import { OnboardingPage } from './pages/OnboardingPage';
@@ -52,7 +53,11 @@ function App() {
     return <OnboardingPage />;
   }
 
-  return <AppShell />;
+  return (
+    <MotionConfig reducedMotion="user">
+      <AppShell />
+    </MotionConfig>
+  );
 }
 
 export default App;

@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { Icon } from '../components/ui/Icon';
+import { Segmented } from '../components/ui/Segmented';
 import { useChartData } from '../hooks/useChartData';
 import { useToday } from '../hooks/useToday';
 import { useHabitStore } from '../store';
@@ -11,6 +12,11 @@ import { StreakList } from '../components/metrics/StreakList';
 import { BadgeGrid } from '../components/metrics/BadgeGrid';
 
 type ChartView = 'semanal' | 'mensual';
+
+const VIEWS = [
+  { value: 'semanal', label: 'Semana' },
+  { value: 'mensual', label: 'Mes' },
+] as const;
 
 interface MetricsPageProps {
   onBack?: () => void;
@@ -51,136 +57,70 @@ export function MetricsPage({ onBack }: MetricsPageProps) {
   }, [pointEntries]);
 
   return (
-    <div className="max-w-lg mx-auto px-4 pt-6 space-y-5">
-      {/* Header */}
-      <div>
+    <div className="page space-y-5">
+      <header>
         {onBack && (
-          <button 
-            onClick={onBack} 
-            className="flex items-center gap-2 text-accent font-bold mb-4 hover:bg-accent/10 px-3 py-2 rounded-lg transition-colors"
-          >
-            ← Volver
+          <button type="button" onClick={onBack} className="-ml-2 -mt-2 mb-2 flex min-h-11 items-center gap-1 pr-3 font-medium text-accent-soft">
+            <Icon name="abrir" className="h-5 w-5 rotate-180" /> Ajustes
           </button>
         )}
-        <h1 className="text-2xl font-bold text-text-primary">Métricas</h1>
-        <p className="text-sm text-text-secondary mt-1">
-          Tus estadísticas y logros
-        </p>
-      </div>
+        <h1>Métricas</h1>
+      </header>
 
-      {/* KPIs del día */}
       <DaySummary resumenHoy={resumenHoy} />
 
-      {/* Toggle semanal / mensual */}
-      <div className="flex bg-bg-card rounded-xl border border-border p-1">
-        {(['semanal', 'mensual'] as const).map((view) => (
-          <button
-            key={view}
-            type="button"
-            onClick={() => setChartView(view)}
-            className={`flex-1 py-2 text-xs font-semibold rounded-lg transition-all ${
-              chartView === view
-                ? 'bg-accent text-white shadow-sm'
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            {view === 'semanal' ? '📊 Semanal' : '📈 Mensual'}
-          </button>
-        ))}
-      </div>
+      <Segmented label="Periodo" options={VIEWS} value={chartView} onChange={setChartView} />
 
-      {/* Gráfico */}
       {chartView === 'semanal' ? (
         <WeeklyChart data={weeklyData} habitColors={habitColors} />
       ) : (
         <MonthlyChart data={monthlyData} />
       )}
 
-      {/* Mejora 5: Mapa de calor de actividad */}
-      <motion.div 
-        className="bg-bg-card rounded-xl border border-border p-4"
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-      >
-        <h3 className="text-sm font-semibold text-text-primary mb-4 flex items-center justify-between">
-          <span>🔥 Intensidad de actividad</span>
-          <span className="text-[10px] font-normal text-text-secondary uppercase tracking-widest">Últimos 35 días</span>
-        </h3>
-        
-        <div className="grid grid-cols-7 gap-1.5 aspect-[7/5]">
-          {heatmapData.map((day, idx) => {
+      <section className="card p-4">
+        <h2 className="text-lg">Últimos 35 días</h2>
+        <div className="mt-4 grid grid-cols-7 gap-1.5">
+          {heatmapData.map((day) => {
             const intensity = day.count / maxCount;
-            let bgColor = 'bg-bg-elevated';
-            if (day.count > 0) {
-              if (intensity <= 0.3) bgColor = 'bg-accent/20';
-              else if (intensity <= 0.6) bgColor = 'bg-accent/50';
-              else bgColor = 'bg-accent';
-            }
-            
+            const color = day.count === 0
+              ? 'bg-white/[.07]'
+              : intensity <= 0.3 ? 'bg-accent/25' : intensity <= 0.6 ? 'bg-accent/55' : 'bg-accent';
             return (
-              <div 
-                key={idx}
-                className={`w-full h-full rounded-[4px] transition-all duration-500 ${bgColor}`}
+              <div
+                key={day.dateStr}
+                className={`aspect-square rounded-full transition-colors duration-500 ${color}`}
                 title={`${day.dateStr}: ${day.count} hábitos`}
               />
             );
           })}
         </div>
-        
-        <div className="flex items-center justify-end gap-2 mt-4 text-[9px] text-text-secondary font-bold uppercase tracking-widest">
-          <span>Menos</span>
-          <div className="flex gap-1">
-            <div className="w-2.5 h-2.5 rounded-sm bg-bg-elevated" />
-            <div className="w-2.5 h-2.5 rounded-sm bg-accent/20" />
-            <div className="w-2.5 h-2.5 rounded-sm bg-accent/50" />
-            <div className="w-2.5 h-2.5 rounded-sm bg-accent" />
-          </div>
-          <span>Más</span>
+        <div className="mt-4 flex items-center justify-end gap-2 text-[13px] text-text-secondary">
+          Menos
+          {['bg-white/[.07]', 'bg-accent/25', 'bg-accent/55', 'bg-accent'].map((color) => (
+            <span key={color} className={`h-2.5 w-2.5 rounded-full ${color}`} />
+          ))}
+          Más
         </div>
-      </motion.div>
+      </section>
 
-      {/* Rachas */}
       <StreakList />
-
-      {/* Logros */}
       <BadgeGrid />
 
-      {/* Historial de puntos reciente */}
       {recentPoints.length > 0 && (
-        <motion.div
-          className="bg-bg-card rounded-xl border border-border p-4"
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.5 }}
-        >
-          <h3 className="text-sm font-semibold text-text-primary mb-3">
-            ⭐ Puntos recientes
-          </h3>
-          <div className="space-y-2">
-            {recentPoints.length > 0 && recentPoints.map((entry) => (
-              <div
-                key={entry.id}
-                className="flex items-center justify-between text-xs"
-              >
-                <span className="text-text-secondary truncate flex-1 mr-2">
-                  {entry.razon}
+        <section className="card p-4">
+          <h2 className="text-lg">Puntos recientes</h2>
+          <ul className="mt-2">
+            {recentPoints.map((entry) => (
+              <li key={entry.id} className="flex items-center justify-between gap-3 border-b border-border py-2.5 last:border-0 last:pb-0">
+                <span className="min-w-0 flex-1 break-words text-text-secondary">{entry.razon}</span>
+                <span className={`font-semibold ${entry.puntos >= 0 ? 'text-secondary' : 'text-danger'}`}>
+                  {entry.puntos >= 0 ? '+' : ''}{entry.puntos}
                 </span>
-                <span
-                  className={`font-bold shrink-0 ${
-                    entry.puntos >= 0 ? 'text-success' : 'text-danger'
-                  }`}
-                >
-                  {entry.puntos >= 0 ? '+' : ''}
-                  {entry.puntos}
-                </span>
-              </div>
+              </li>
             ))}
-          </div>
-        </motion.div>
+          </ul>
+        </section>
       )}
-
-      {/* Spacer para TabBar */}
-      <div className="h-4" />
     </div>
   );
 }

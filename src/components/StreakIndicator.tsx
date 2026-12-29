@@ -1,41 +1,16 @@
-import { motion } from 'framer-motion';
+import { Icon } from './ui/Icon';
 import type { Streak } from '../types';
 
-interface StreakIndicatorProps {
-  streak: Streak | null;
-}
-
-/**
- * Mini indicador de racha para la HabitCard.
- * 🔥 N activa | ⚠️ N en riesgo | nada si rota
- */
-export function StreakIndicator({ streak }: StreakIndicatorProps) {
+/** Llama y número de días seguidos. Más tenue si hoy todavía falta. */
+export function StreakIndicator({ streak }: { streak: Streak | null }) {
   if (!streak || streak.rachaActual === 0) return null;
-
-  const isAtRisk = streak.estado === 'en_riesgo';
-
+  const pending = streak.estado === 'en_riesgo';
+  const days = `${streak.rachaActual} ${streak.rachaActual === 1 ? 'día seguido' : 'días seguidos'}`;
   return (
-    <motion.div
-      className={`flex items-center gap-0.5 text-xs font-bold px-1.5 py-0.5 rounded-full ${
-        isAtRisk
-          ? 'bg-amber-500/15 text-amber-400'
-          : 'bg-orange-500/15 text-orange-400'
-      }`}
-      initial={{ scale: 0, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-    >
-      {isAtRisk ? (
-        <motion.span
-          animate={{ opacity: [1, 0.3, 1] }}
-          transition={{ duration: 1.5, repeat: Infinity }}
-        >
-          ⚠️
-        </motion.span>
-      ) : (
-        <span>🔥</span>
-      )}
-      <span>{streak.rachaActual}</span>
-    </motion.div>
+    <span className={`ml-1.5 inline-flex items-center gap-0.5 whitespace-nowrap align-[-2px] text-sm font-medium text-secondary ${pending ? 'opacity-70' : ''}`}>
+      <Icon name="llama" className="h-4 w-4" />
+      <span aria-hidden="true">{streak.rachaActual}</span>
+      <span className="sr-only">{days}{pending ? ', falta hoy' : ''}</span>
+    </span>
   );
 }

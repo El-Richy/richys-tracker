@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { useJournal } from '../hooks/useJournal';
 import { useToday } from '../hooks/useToday';
 import { ConfirmationDialog } from '../components/ConfirmationDialog';
@@ -7,9 +7,17 @@ import { JournalCard } from '../components/JournalCard';
 import { JournalForm, type JournalFormData } from '../components/JournalForm';
 import { JournalDetailModal } from '../components/JournalDetailModal';
 import { QuickNoteModal } from '../components/QuickNoteModal';
+import { AddButton } from '../components/ui/AddButton';
+import { EmptyState } from '../components/ui/EmptyState';
+import { Segmented } from '../components/ui/Segmented';
 import { getLocalDateStr } from '../utils/dateUtils';
 import type { JournalEntry } from '../types';
 import { useOverlayHistory } from '../lib/overlayHistory';
+
+const PANES = [
+  { value: 'journal', label: 'Diario' },
+  { value: 'note', label: 'Notas' },
+] as const;
 
 interface JournalPageProps {
   filter: 'journal' | 'note';
@@ -93,142 +101,100 @@ export function JournalPage({ filter, onFilterChange }: JournalPageProps) {
   }
 
   return (
-    <div className="max-w-lg mx-auto px-4 pt-6 pb-24 flex flex-col">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-text-primary">Mi Diario</h1>
-        <p className="text-sm text-text-secondary mt-1">Reflexiones y momentos</p>
-      </div>
+    <div className="page page-add">
+      <header data-enter className="mb-[22px]">
+        <h1>Diario</h1>
+        <p className="mt-1.5 text-text-secondary">Reflexiones y momentos</p>
+      </header>
 
-      {/* Filtros */}
-      <div className="flex gap-2 mb-8 bg-bg-card p-1 rounded-2xl border border-border sticky top-0 z-10">
-        {(['journal', 'note'] as const).map((f) => (
-          <button
-            key={f}
-            onClick={() => onFilterChange(f)}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl text-xs font-bold transition-all ${
-              filter === f 
-                ? 'bg-accent text-white shadow-lg shadow-accent/20' 
-                : 'text-text-secondary hover:text-text-primary'
-            }`}
-          >
-            <span>{f === 'journal' ? '📓' : '📝'}</span>
-            <span>{f === 'journal' ? 'Diario' : 'Notas'}</span>
-          </button>
-        ))}
+      <div className="mb-6">
+        <Segmented label="Qué ver" options={PANES} value={filter} onChange={onFilterChange} />
       </div>
 
       {isLoading && entries.length === 0 && (
-        <div className="text-center py-12 text-text-secondary">Cargando diario...</div>
+        <p className="py-12 text-center text-text-secondary">Cargando diario…</p>
       )}
 
-      <motion.div className="flex-1 w-full">
-        {/* Empty State */}
-        {!isLoading && filteredEntries.length === 0 && (
-          <motion.div 
-            key={filter}
-            className="flex flex-col items-center justify-center py-20 px-6 min-h-[50vh]" 
-            initial={{ opacity: 0, y: 10 }} 
-            animate={{ opacity: 1, y: 0 }}
-          >
-            <div className="text-6xl mb-4">
-              {filter === 'journal' ? '📓' : '📝'}
-            </div>
-            <p className="text-text-secondary mb-2 text-lg font-semibold">
-              {filter === 'journal' ? 'Tu diario está vacío' : 'No tienes notas rápidas'}
-            </p>
-            <p className="text-text-secondary/60 text-sm max-w-[240px] mx-auto">
-              {filter === 'journal' 
-                ? '¿Cómo estuvo tu día? Empieza a escribir tus pensamientos.' 
-                : 'Captura ideas rápidas, recordatorios o momentos fugaces.'}
-            </p>
-          </motion.div>
-        )}
+      {!isLoading && filteredEntries.length === 0 && (
+        <EmptyState
+          key={filter}
+          icon={filter === 'journal' ? 'libro' : 'lapiz'}
+          title={filter === 'journal' ? 'Tu diario está vacío' : 'No tienes notas'}
+          hint={filter === 'journal' ? '¿Cómo estuvo tu día? Toca + para escribirlo.' : 'Toca + para guardar una idea antes de que se vaya.'}
+        />
+      )}
 
-        {/* Lista agrupada */}
-        <div className="space-y-8">
-          {sortedDates.map((dateStr, dateIndex) => (
-            <div key={dateStr}>
-              <h2 className="text-xs font-bold text-accent uppercase tracking-widest mb-4 px-2">
-                {getDayLabel(dateStr)}
-              </h2>
-              <div className="space-y-4">
-                <AnimatePresence mode="popLayout">
-                  {groupedEntries[dateStr].map((entry, i) => (
-                    <JournalCard
-                      key={entry.id}
-                      index={i}
-                      deferOffscreen={dateIndex > 0 || i > 0}
-                      entry={entry}
-                      onDelete={() => setDeletingId(entry.id)}
-                      onEdit={() => {
-                        setEditingEntry(entry);
-                        setShowForm(true);
-                      }}
-                      onOpen={() => setSelectedEntry(entry)}
-                      onEmbed={(mood) => incrustarNotaEnJournal(entry.id, mood)}
-                    />
-                  ))}
-                </AnimatePresence>
-              </div>
-            </div>
-          ))}
-        </div>
-      </motion.div>
+      <div key={`list-${filter}`} className="space-y-7">
+        {sortedDates.map((dateStr, dateIndex) => (
+          <section key={dateStr}>
+            <h2 data-enter className="mb-3 text-lg first-letter:uppercase">{getDayLabel(dateStr)}</h2>
+            <ul className="grid gap-2.5">
+              <AnimatePresence initial={false}>
+                {groupedEntries[dateStr].map((entry, i) => (
+                  <JournalCard
+                    key={entry.id}
+                    deferOffscreen={dateIndex > 0 || i > 0}
+                    entry={entry}
+                    onDelete={() => setDeletingId(entry.id)}
+                    onEdit={() => {
+                      setEditingEntry(entry);
+                      setShowForm(true);
+                    }}
+                    onOpen={() => setSelectedEntry(entry)}
+                    onEmbed={(mood) => incrustarNotaEnJournal(entry.id, mood)}
+                  />
+                ))}
+              </AnimatePresence>
+            </ul>
+          </section>
+        ))}
+      </div>
 
-      {/* FAB */}
-      <motion.button
+      <AddButton
+        label={filter === 'note' ? 'Nueva nota' : 'Nueva entrada'}
         onClick={() => {
           if (filter === 'note') setShowQuickNoteForm(true);
           else setShowForm(true);
         }}
-        className="fixed bottom-20 right-6 w-14 h-14 rounded-full bg-accent text-white text-2xl shadow-lg shadow-accent/30 flex items-center justify-center z-20"
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.9 }}
-      >
-        <span className="mb-1">+</span>
-      </motion.button>
+      />
 
-      {/* Modal Crear/Editar */}
-      {showForm && (
-        <JournalForm 
-          initialData={editingEntry || undefined}
-          onSubmit={handleFormSubmit} 
-          onClose={() => {
-            setShowForm(false);
-            setEditingEntry(null);
-          }} 
-        />
-      )}
-
-      {showQuickNoteForm && (
-        <QuickNoteModal
-          onSubmit={(data) => {
-            createEntry({ ...data, fotos: [] });
-            setShowQuickNoteForm(false);
-          }}
-          onClose={() => setShowQuickNoteForm(false)}
-        />
-      )}
+      <AnimatePresence>
+        {showForm && (
+          <JournalForm
+            key={editingEntry?.id ?? 'new'}
+            initialData={editingEntry || undefined}
+            onSubmit={handleFormSubmit}
+            onClose={() => {
+              setShowForm(false);
+              setEditingEntry(null);
+            }}
+          />
+        )}
+        {showQuickNoteForm && (
+          <QuickNoteModal
+            key="note"
+            onSubmit={(data) => {
+              createEntry({ ...data, fotos: [] });
+              setShowQuickNoteForm(false);
+            }}
+            onClose={() => setShowQuickNoteForm(false)}
+          />
+        )}
+        {selectedEntry && (
+          <JournalDetailModal key={`detail-${selectedEntry.id}`} entry={selectedEntry} onClose={() => setSelectedEntry(null)} />
+        )}
+      </AnimatePresence>
 
       <ConfirmationDialog
         open={deletingId !== null}
-        title="¿Eliminar entrada?"
-        message="Esta acción no se puede deshacer."
+        title="¿Eliminar esta entrada?"
+        message="No se puede deshacer."
         onConfirm={() => {
           if (deletingId) void deleteEntry(deletingId);
           setDeletingId(null);
         }}
         onCancel={() => setDeletingId(null)}
       />
-
-      {/* Modal Detalle */}
-      {selectedEntry && (
-        <JournalDetailModal
-          entry={selectedEntry}
-          onClose={() => setSelectedEntry(null)}
-        />
-      )}
     </div>
   );
 }

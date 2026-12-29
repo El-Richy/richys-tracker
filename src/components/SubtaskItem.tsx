@@ -1,5 +1,3 @@
-import { motion } from 'framer-motion';
-
 interface SubtaskItemProps {
   nombre: string;
   isCompleted: boolean;
@@ -8,48 +6,18 @@ interface SubtaskItemProps {
 
 export function SubtaskItem({ nombre, isCompleted, onToggle }: SubtaskItemProps) {
   return (
-    <motion.button
+    <button
       type="button"
       onClick={onToggle}
-      className="flex items-center gap-3 w-full py-2 px-1 rounded-md hover:bg-bg-elevated/50 transition-colors text-left"
-      whileTap={{ scale: 0.98 }}
+      role="checkbox"
+      aria-checked={isCompleted}
+      aria-label={nombre}
+      className="check !flex !h-auto min-h-11 !w-full items-center gap-3 !rounded-2xl text-left"
     >
-      {/* Checkbox visual */}
-      <div
-        className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 transition-colors ${
-          isCompleted
-            ? 'bg-accent border-accent'
-            : 'border-text-secondary/40 bg-transparent'
-        }`}
-      >
-        {isCompleted && (
-          <motion.svg
-            viewBox="0 0 12 12"
-            className="w-2.5 h-2.5 text-white"
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-          >
-            <path
-              d="M2 6L5 9L10 3"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </motion.svg>
-        )}
-      </div>
-
-      {/* Nombre */}
-      <span
-        className={`text-sm transition-colors ${
-          isCompleted ? 'text-text-secondary line-through' : 'text-text-primary'
-        }`}
-      >
-        {nombre}
+      <span className="!h-[22px] !w-[22px] shrink-0">
+        <svg viewBox="0 0 24 24" aria-hidden="true" className="!h-3.5 !w-3.5"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
       </span>
-    </motion.button>
+      <b className={`min-w-0 flex-1 break-words font-normal transition-colors ${isCompleted ? 'text-text-secondary' : ''}`}>{nombre}</b>
+    </button>
   );
 }

@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { Icon, type IconName } from './ui/Icon';
 
 export interface CardMenuItem {
   label: string;
+  icon: IconName;
   onSelect: () => void;
-  tone?: 'danger' | 'accent';
+  tone?: 'danger';
 }
 
-const WIDTH = 176;
-const ITEM_HEIGHT = 44;
+const WIDTH = 200;
+const ITEM_HEIGHT = 48;
+/** Borde y relleno de la caja. */
+const FRAME = 14;
 const GAP = 4;
 /** Espacio que ocupa la barra de pestañas. */
-const BOTTOM_GUARD = 96;
+const BOTTOM_GUARD = 104;
 
 /**
  * Menú ⋯ de una tarjeta. Se dibuja en <body>: dentro de la tarjeta lo recortan
@@ -57,7 +61,7 @@ export function CardMenu({ items, label }: { items: CardMenuItem[]; label: strin
       return;
     }
     const rect = button.getBoundingClientRect();
-    const height = items.length * ITEM_HEIGHT;
+    const height = items.length * ITEM_HEIGHT + FRAME;
     const fitsBelow = rect.bottom + GAP + height <= window.innerHeight - BOTTOM_GUARD;
     setPosition({
       top: fitsBelow ? rect.bottom + GAP : Math.max(GAP, rect.top - GAP - height),
@@ -75,9 +79,9 @@ export function CardMenu({ items, label }: { items: CardMenuItem[]; label: strin
         aria-label={label}
         aria-haspopup="menu"
         aria-expanded={isOpen}
-        className="w-11 h-11 -m-1.5 flex items-center justify-center text-text-secondary hover:text-text-primary rounded-lg hover:bg-bg-elevated transition-colors"
+        className="round -mr-2.5 -mt-2.5 grid h-11 w-11 place-items-center !bg-transparent text-text-secondary"
       >
-        ⋯
+        <Icon name="opciones" />
       </button>
       {createPortal(
         <AnimatePresence>
@@ -85,12 +89,12 @@ export function CardMenu({ items, label }: { items: CardMenuItem[]; label: strin
             <motion.div
               ref={menuRef}
               role="menu"
-              className="fixed bg-bg-elevated border border-border rounded-lg shadow-lg z-[60] overflow-hidden"
+              className="fixed z-[60] origin-top-right rounded-[22px] border border-border bg-bg-elevated p-1.5 shadow-[inset_0_1px_0_#ffffff24,0_14px_34px_#0009]"
               style={{ top: position.top, left: position.left, width: WIDTH }}
-              initial={{ opacity: 0, scale: 0.9, y: -5 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: -5 }}
-              transition={{ duration: 0.15 }}
+              initial={{ opacity: 0, scale: 0.9 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.95, transition: { duration: 0.12 } }}
+              transition={{ type: 'spring', stiffness: 500, damping: 30 }}
             >
               {items.map((item) => (
                 <button
@@ -99,10 +103,11 @@ export function CardMenu({ items, label }: { items: CardMenuItem[]; label: strin
                   role="menuitem"
                   onClick={() => { setPosition(null); item.onSelect(); }}
                   style={{ height: ITEM_HEIGHT }}
-                  className={`w-full px-4 text-sm hover:bg-bg-card text-left transition-colors ${
-                    item.tone === 'danger' ? 'text-danger' : item.tone === 'accent' ? 'text-accent font-bold' : 'text-text-primary'
+                  className={`flex w-full items-center gap-3 rounded-2xl px-3 text-left transition-colors active:bg-white/10 ${
+                    item.tone === 'danger' ? 'text-danger' : ''
                   }`}
                 >
+                  <Icon name={item.icon} className="h-5 w-5" />
                   {item.label}
                 </button>
               ))}
