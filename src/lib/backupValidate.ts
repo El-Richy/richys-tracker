@@ -1,4 +1,5 @@
-export const MAX_IMPORT_BYTES = 25 * 1024 * 1024;
+export const MAX_BACKUP_MB = 100;
+export const MAX_IMPORT_BYTES = MAX_BACKUP_MB * 1024 * 1024;
 
 export function assertImportableBackupSize(bytes: number): void {
   if (bytes > MAX_IMPORT_BYTES) throw new Error('too_large');
@@ -25,6 +26,8 @@ export interface ValidatedBackup {
   badges: Record<string, unknown>[];
   pointEntries: Record<string, unknown>[];
   usuario?: { displayName: string; accentColor: string };
+  /** Se exportó solo el texto: las fotos que ya estén en el dispositivo se conservan. */
+  sinFotos: boolean;
 }
 
 function invalid(): never {
@@ -177,5 +180,5 @@ export function validateBackupRecord(data: Record<string, unknown>): ValidatedBa
     };
   }
 
-  return { ...collections, usuario };
+  return { ...collections, usuario, sinFotos: data.sinFotos === true };
 }

@@ -11,6 +11,8 @@ import {
   shareOrDownloadBackup,
   type BackupPayload,
 } from '../lib/backup';
+import { keepPhotos, withoutPhotos } from '../lib/backupChunks';
+import { MAX_BACKUP_MB } from '../lib/backupValidate';
 import { syncReminders } from '../lib/notifications';
 
 const MetricsPage = lazy(() =>
@@ -32,7 +34,7 @@ const CONFIRMATIONS: Record<Confirmation, { title: string; message: string; acti
   },
   app: {
     title: '¿Borrar todo?',
-    message: 'Se eliminan todos tus datos: hábitos, tareas, diario, puntos, rachas y logros. Solo se recuperan con un respaldo ya guardado de hasta 25 MB.',
+    message: 'Se eliminan todos tus datos: hábitos, tareas, diario, puntos, rachas y logros. Solo se recuperan con un respaldo ya guardado.',
     action: 'Borrar todo',
   },
   logout: {
@@ -82,6 +84,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
   const { totalPoints, setTotalPoints } = useHabitStore();
 
   const [isExporting, setIsExporting] = useState(false);
+  const [offerTextOnly, setOfferTextOnly] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [confirmReset, setConfirmReset] = useState<Confirmation | null>(null);
 
@@ -98,20 +101,19 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
     );
   }
 
-  async function handleExport() {
+  async function handleExport(textOnly = false) {
     if (!user || isExporting) return;
     try {
       setIsExporting(true);
       const payload = await collectBackup(user);
-      await shareOrDownloadBackup(payload);
+      await shareOrDownloadBackup(textOnly ? withoutPhotos(payload) : payload);
     } catch (error) {
       console.error('Export error:', error);
-      const code = error instanceof Error ? error.message : '';
-      alert(
-        code === 'too_large'
-          ? 'El respaldo supera los 25 MB, así que no se podría volver a importar. No se generó el archivo.'
-          : 'No se pudo exportar. En el celular debería abrirse la hoja para guardar o compartir el JSON.',
-      );
+      if (!textOnly && error instanceof Error && error.message === 'too_large') {
+        setOfferTextOnly(true);
+        return;
+      }
+      alert('No se pudo exportar. En el celular debería abrirse la hoja para guardar o compartir el archivo.');
     } finally {
       setIsExporting(false);
     }
@@ -120,6 +122,10 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
   async function applyBackup(data: BackupPayload) {
     if (!user) return;
     await db.transaction('rw', db.tables, async () => {
+      const journal = data.sinFotos
+        ? keepPhotos(data.journal, await db.journalEntries.toArray())
+        : data.journal;
+
       await db.habits.clear();
       await db.habitLogs.clear();
       await db.journalEntries.clear();
@@ -133,7 +139,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
 
       if (data.habitos?.length) await db.habits.bulkAdd(data.habitos.map(reasignar));
       if (data.logs?.length) await db.habitLogs.bulkAdd(data.logs);
-      if (data.journal?.length) await db.journalEntries.bulkAdd(data.journal.map(reasignar));
+      if (journal?.length) await db.journalEntries.bulkAdd(journal.map(reasignar));
       if (data.tasks?.length) await db.tasks.bulkAdd(data.tasks.map((task) => withReminderDate(reasignar(task), task)));
       if (data.streaks?.length) await db.streaks.bulkPut(data.streaks);
       if (data.badges?.length) await db.badges.bulkAdd(data.badges);
@@ -167,7 +173,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
       const code = error instanceof Error ? error.message : '';
       const message =
         code === 'too_large'
-          ? 'El archivo es demasiado grande (máximo 25 MB).'
+          ? `El archivo es demasiado grande (máximo ${MAX_BACKUP_MB} MB).`
           : code === 'empty_backup'
             ? 'El archivo no tiene hábitos, tareas ni diario para importar.'
             : 'El archivo no es un respaldo válido. No se modificaron tus datos.';
@@ -299,7 +305,7 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
               label={isExporting ? 'Exportando…' : 'Exportar'}
               hint="Guarda todo en un archivo"
               disabled={isExporting}
-              onClick={handleExport}
+              onClick={() => void handleExport()}
             />
             <SettingsRow
               icon="subir"
@@ -339,6 +345,18 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
         confirmLabel={confirmReset ? CONFIRMATIONS[confirmReset].action : ''}
         onConfirm={handleConfirm}
         onCancel={() => setConfirmReset(null)}
+      />
+      <ConfirmationDialog
+        open={offerTextOnly}
+        title="Hay demasiadas fotos"
+        message={`Con las fotos, el respaldo pasa de ${MAX_BACKUP_MB} MB. Puedes guardar todo lo demás: hábitos, tareas, rachas y el texto completo del diario. Las fotos se quedan solo en este dispositivo.`}
+        confirmLabel="Exportar sin fotos"
+        danger={false}
+        onConfirm={() => {
+          setOfferTextOnly(false);
+          void handleExport(true);
+        }}
+        onCancel={() => setOfferTextOnly(false)}
       />
     </div>
   );

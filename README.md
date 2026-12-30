@@ -35,7 +35,7 @@ React 19 + TypeScript + Vite · Tailwind CSS · Zustand (estado) · Dexie / Inde
 ## Decisiones y lo que aprendí
 
 - **Local primero.** El historial muestra una primera versión con sincronización y la v1 final sin backend: menos piezas, nada que mantener encendido y sin datos en manos de terceros. El precio es que la PWA y la APK **no comparten** datos; por eso existe el respaldo JSON.
-- **Migraciones de esquema que no se pueden borrar.** Dexie ya aplicó las versiones 4 y 5 en bases existentes: aunque sean copias de la 3, eliminarlas rompería a quien ya las tiene.
+- **Probar las migraciones, no suponerlas.** El proyecto arrastraba dos versiones de esquema idénticas a la anterior por miedo a romper bases ya instaladas. Al probarlo con bases creadas en cada versión, ninguna perdió datos, y se quitaron.
 - **Validar antes de destruir.** Importar un respaldo vacía la base; por eso el importador rechaza un archivo incompleto *antes* de borrar nada, y hay pruebas para ese caso.
 - **Un motor de rachas aislado y probado.** Es una función pura con límite de 365 días y pruebas, separada de la interfaz; así se pudo corregir sin tocar pantallas.
 - **Auditar antes de congelar.** La v1 se cerró tras una auditoría técnica (`KNOWN_ISSUES.md` documenta lo que no se arregló y por qué), y se fijó Capacitor a una versión sin el aviso de seguridad conocido.
@@ -70,14 +70,16 @@ Eso construye, sincroniza `android/` y abre Android Studio.
 
 ## Respaldo
 
-Ajustes exporta un JSON e importa otro. El tope es 25 MB, el mismo para exportar e importar. Las fotos del diario van dentro de ese JSON.
+Ajustes exporta un JSON e importa otro. Las fotos del diario van dentro de ese archivo, que puede pesar hasta 100 MB (unas 300 a 500 fotos).
+
+Si con las fotos pasa de ahí, la app ofrece exportar todo lo demás, con el texto completo del diario. Al importar ese respaldo sin fotos, se conservan las que ya estén en el dispositivo.
 
 Reiniciar la app borra los datos locales. Hace falta un respaldo ya guardado para recuperarlos.
 
 ## Pruebas
 
 ```bash
-npm test      # node:test, 49 pruebas (rachas, respaldo, recordatorios, gestos, fogata)
+npm test      # node:test, 53 pruebas (rachas, respaldo, recordatorios, gestos, fogata)
 npm run lint
 ```
 

@@ -11,9 +11,8 @@ import type {
 } from '../types';
 import { db } from '../db';
 import { getLocalDateStr } from '../utils/dateUtils';
+import { backupChunks } from './backupChunks';
 import { assertImportableBackupSize, validateBackupRecord } from './backupValidate';
-
-export { MAX_IMPORT_BYTES } from './backupValidate';
 
 export const BACKUP_VERSION = '2.0.0';
 
@@ -21,6 +20,8 @@ export interface BackupPayload {
   exportadoEn: string;
   version: string;
   usuario?: { displayName: string; accentColor: string };
+  /** Solo texto: al importarlo se conservan las fotos que ya estén en el dispositivo. */
+  sinFotos?: boolean;
   habitos: Habit[];
   logs: HabitLog[];
   journal: JournalEntry[];
@@ -68,8 +69,10 @@ export async function collectBackup(user: LocalUser): Promise<BackupPayload> {
   };
 }
 
-function backupFilename(): string {
-  return `richys-tracker-export-${getLocalDateStr()}.json`;
+const FILE_PREFIX = 'richys-tracker-export-';
+
+function backupFilename(sinFotos = false): string {
+  return `${FILE_PREFIX}${getLocalDateStr()}${sinFotos ? '-sin-fotos' : ''}.json`;
 }
 
 function isShareCanceled(error: unknown): boolean {
@@ -77,8 +80,7 @@ function isShareCanceled(error: unknown): boolean {
   return /cancel/i.test(message);
 }
 
-function downloadJsonInBrowser(filename: string, json: string): void {
-  const blob = new Blob([json], { type: 'application/json' });
+function downloadInBrowser(filename: string, blob: Blob): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -89,40 +91,48 @@ function downloadJsonInBrowser(filename: string, json: string): void {
   URL.revokeObjectURL(url);
 }
 
-export function backupByteLength(json: string): number {
-  return new Blob([json]).size;
+async function clearOldExports(): Promise<void> {
+  const { Filesystem, Directory } = await import('@capacitor/filesystem');
+  const { files } = await Filesystem.readdir({ path: '', directory: Directory.Cache });
+  for (const { name } of files) {
+    if (name.startsWith(FILE_PREFIX)) await Filesystem.deleteFile({ path: name, directory: Directory.Cache });
+  }
 }
 
+/** Falla con `too_large` antes de escribir nada si después no se podría importar. */
 export async function shareOrDownloadBackup(payload: BackupPayload): Promise<void> {
-  const filename = backupFilename();
-  const json = JSON.stringify(payload, null, 2);
-  assertImportableBackupSize(backupByteLength(json));
+  let bytes = 0;
+  for (const chunk of backupChunks(payload)) {
+    bytes += new Blob([chunk]).size;
+    assertImportableBackupSize(bytes);
+  }
 
-  if (Capacitor.isNativePlatform()) {
-    const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
-    const { Share } = await import('@capacitor/share');
-    const written = await Filesystem.writeFile({
-      path: filename,
-      data: json,
-      directory: Directory.Cache,
-      encoding: Encoding.UTF8,
-    });
-    try {
-      await Share.share({
-        title: filename,
-        text: "Respaldo de Richy's Tracker",
-        url: written.uri,
-        files: [written.uri],
-        dialogTitle: 'Exportar respaldo',
-      });
-    } catch (error) {
-      if (isShareCanceled(error)) return;
-      throw error;
-    }
+  const filename = backupFilename(payload.sinFotos);
+  if (!Capacitor.isNativePlatform()) {
+    downloadInBrowser(filename, new Blob([...backupChunks(payload)], { type: 'application/json' }));
     return;
   }
 
-  downloadJsonInBrowser(filename, json);
+  const { Filesystem, Directory, Encoding } = await import('@capacitor/filesystem');
+  const { Share } = await import('@capacitor/share');
+  await clearOldExports().catch((error) => console.error('[backup] Failed to clear old exports', error));
+  const target = { path: filename, directory: Directory.Cache, encoding: Encoding.UTF8 };
+  let uri = '';
+  for (const data of backupChunks(payload)) {
+    if (uri) await Filesystem.appendFile({ ...target, data });
+    else ({ uri } = await Filesystem.writeFile({ ...target, data }));
+  }
+  try {
+    await Share.share({
+      title: filename,
+      text: "Respaldo de Richy's Tracker",
+      url: uri,
+      files: [uri],
+      dialogTitle: 'Exportar respaldo',
+    });
+  } catch (error) {
+    if (!isShareCanceled(error)) throw error;
+  }
 }
 
 export function parseBackupJson(text: string): BackupPayload {

@@ -6,6 +6,7 @@ interface ConfirmationDialogProps {
   title: string;
   message: string;
   confirmLabel?: string;
+  danger?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -15,6 +16,7 @@ export function ConfirmationDialog({
   title,
   message,
   confirmLabel = 'Eliminar',
+  danger = true,
   onConfirm,
   onCancel,
 }: ConfirmationDialogProps) {
@@ -24,7 +26,7 @@ export function ConfirmationDialog({
         <Sheet title={title} onClose={onCancel}>
           <p className="mb-6 text-text-secondary">{message}</p>
           <div className="space-y-2.5">
-            <button type="button" onClick={onConfirm} className="btn btn-danger">{confirmLabel}</button>
+            <button type="button" onClick={onConfirm} className={`btn ${danger ? 'btn-danger' : 'btn-go'}`}>{confirmLabel}</button>
             <button type="button" onClick={onCancel} className="btn">Cancelar</button>
           </div>
         </Sheet>
