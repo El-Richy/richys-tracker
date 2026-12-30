@@ -39,26 +39,6 @@ export class TrackerDB extends Dexie {
       journalEntries: 'id, userId, creadoEn',
     });
 
-    this.version(4).stores({
-      habits: 'id, userId, nombre',
-      habitLogs: 'id, habitId, fecha, [habitId+fecha]',
-      streaks: 'habitId',
-      badges: 'id',
-      pointEntries: 'id, userId, habitId, fecha',
-      tasks: 'id, userId, completada, prioridad',
-      journalEntries: 'id, userId, creadoEn',
-    });
-
-    this.version(5).stores({
-      habits: 'id, userId, nombre',
-      habitLogs: 'id, habitId, fecha, [habitId+fecha]',
-      streaks: 'habitId',
-      badges: 'id',
-      pointEntries: 'id, userId, habitId, fecha',
-      tasks: 'id, userId, completada, prioridad',
-      journalEntries: 'id, userId, creadoEn',
-    });
-
     this.version(6).stores({
       habits: 'id, userId, nombre',
       habitLogs: 'id, habitId, fecha, [habitId+fecha]',
