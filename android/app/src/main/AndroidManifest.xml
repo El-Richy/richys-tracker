@@ -46,6 +46,13 @@
         </receiver>
     </application>
 
+    <!-- Desde Android 11, sin esto la app no ve la cámara y Capacitor abre la galería. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
