@@ -1,5 +1,6 @@
 import { useState, useRef, lazy, Suspense } from 'react';
 import { ConfirmationDialog } from '../components/ConfirmationDialog';
+import { AccentPicker } from '../components/ui/AccentPicker';
 import { Icon, type IconName } from '../components/ui/Icon';
 import { useAuthStore, useHabitStore } from '../store';
 import { db } from '../db';
@@ -295,6 +296,10 @@ export function SettingsPage({ activeSubPage, onNavigateSubPage }: SettingsPageP
               Guardar
             </button>
           </form>
+          <div data-enter className="mt-5">
+            <p className="mb-2.5 text-sm text-text-secondary">Color de la app</p>
+            <AccentPicker value={user?.accentColor} onChange={(accentColor) => void updateProfile({ accentColor })} />
+          </div>
         </section>
 
         <section>

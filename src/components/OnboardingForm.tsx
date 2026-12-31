@@ -3,8 +3,8 @@ import { useAuthStore, ACCENT_COLORS } from '../store';
 import { applyAccentColor } from '../theme/accent';
 import { useFormField } from '../hooks/useFormField';
 import { Hearth } from './Hearth';
+import { AccentPicker } from './ui/AccentPicker';
 import { FormError } from './ui/FormBits';
-import { Icon } from './ui/Icon';
 
 /** Letras que hacen falta para que la fogata arda del todo. */
 const COALS = 5;
@@ -50,21 +50,7 @@ export function OnboardingForm() {
           />
         </label>
 
-        <div role="group" aria-label="Color" className="flex justify-between gap-3">
-          {ACCENT_COLORS.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setColor(c.value)}
-              aria-label={c.label}
-              aria-pressed={color === c.value}
-              className="grid h-12 w-12 place-items-center rounded-full text-on-accent transition-[scale] duration-500 ease-spring active:scale-90"
-              style={{ backgroundColor: c.value }}
-            >
-              {color === c.value && <Icon name="si" className="h-6 w-6 [stroke-width:3]" />}
-            </button>
-          ))}
-        </div>
+        <AccentPicker value={color} onChange={setColor} />
 
         <FormError>{error}</FormError>
 
