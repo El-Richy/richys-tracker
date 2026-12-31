@@ -74,10 +74,8 @@ public class ReminderPlugin extends Plugin {
 
     private static void finishSync(Context context, PluginCall call) {
         boolean exact = ReminderStore.canExact(context);
-        String confirm = call.getString("confirm");
-        if (confirm != null) {
-            if (!exact) ReminderStore.requestExactSettings(context);
-            ReminderStore.show(context, ReminderStore.CONFIRM_ID, "Recordatorio activado", confirm);
+        if (!exact && Boolean.TRUE.equals(call.getBoolean("confirm", false))) {
+            ReminderStore.requestExactSettings(context);
         }
         JSObject result = new JSObject();
         result.put("ok", true);

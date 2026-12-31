@@ -113,7 +113,7 @@ describe('textos del formulario', () => {
     assert.match(describeHabitReminder('14:00', [0, 6]) ?? '', /cada sábado y domingo/);
     assert.match(describeHabitReminder('14:00', [0, 1, 2, 3, 4, 5, 6]) ?? '', /todos los días/);
     assert.match(describeTaskReminder(task({ deadline: '2027-01-05' }), undefined, NOW) ?? '', /una sola vez: martes, 5 de enero/);
-    assert.match(describeTaskReminder(task({ deadline: '2026-12-28' }), undefined, NOW) ?? '', /Ya pasó/);
+    assert.equal(describeTaskReminder(task({ deadline: '2026-12-28' }), undefined, NOW), null);
     assert.equal(describeTaskReminder(task({ recordatorioHora: '' }), undefined, NOW), null);
   });
 });

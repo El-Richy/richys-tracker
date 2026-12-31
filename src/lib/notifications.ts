@@ -1,6 +1,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { db } from '../db';
 import { useAuthStore } from '../store/authStore';
+import { useUiStore } from '../store/uiStore';
 import { getLocalDateStr } from '../utils/dateUtils';
 import { nextFire, planReminders, type Reminder } from './reminderPlan';
 
@@ -22,7 +23,8 @@ interface ReminderPlugin {
   sync(options: {
     reminders: NativeReminder[];
     ask: boolean;
-    confirm: string | null;
+    /** Se acaba de guardar un aviso: si faltan las alarmas exactas, abre sus ajustes. */
+    confirm: boolean;
   }): Promise<{ ok: boolean; exact?: boolean }>;
 }
 
@@ -51,7 +53,7 @@ function hashId(uuid: string, prefix: number): number {
   return prefix * 100000 + num;
 }
 
-async function applyNative(plan: Reminder[], ask: boolean, confirm: string | null): Promise<boolean> {
+async function applyNative(plan: Reminder[], ask: boolean, confirm: boolean): Promise<boolean> {
   const result = await NativeReminders.sync({
     reminders: plan.map(({ key, kind, body, hour, minute, days, date, from }) => ({
       id: hashId(key, PREFIX[kind]),
@@ -151,7 +153,7 @@ let lastApplied = '';
 interface SyncOptions {
   /** Pedir permiso de notificaciones si falta. */
   ask?: boolean;
-  /** La persona acaba de guardar este aviso: se confirma, o se explica por qué no sonará. */
+  /** La persona acaba de guardar este aviso: se confirma en pantalla, o se explica por qué no sonará. */
   confirm?: string | null;
 }
 
@@ -160,6 +162,7 @@ interface SyncOptions {
  * demás. Se llama después de cualquier cambio en hábitos, tareas o marcas.
  */
 export function syncReminders({ ask = false, confirm = null }: SyncOptions = {}): Promise<void> {
+  const { showToast } = useUiStore.getState();
   // En fila y leyendo dentro de su turno: el último cambio siempre gana.
   queue = queue.then(async () => {
     try {
@@ -167,16 +170,16 @@ export function syncReminders({ ask = false, confirm = null }: SyncOptions = {})
       const signature = JSON.stringify(plan);
       if (signature === lastApplied && !ask && !confirm) return;
       const ok = isNativePlatform()
-        ? await applyNative(plan, ask, confirm)
+        ? await applyNative(plan, ask, confirm !== null)
         : await applyWeb(plan, ask);
       lastApplied = signature;
-      if (!ok && confirm && isNativePlatform()) {
-        alert("Para que el recordatorio suene, acepta las notificaciones de Richy's Tracker.");
-      }
+      if (!confirm) return;
+      if (ok) showToast(`Recordatorio activado. ${confirm}`, 'success');
+      else showToast(notificationBlockReason() ?? "Para que el recordatorio suene, acepta las notificaciones de Richy's Tracker.", 'error');
     } catch (error) {
       console.error('[notifications] Failed to sync reminders', error);
       if (confirm) {
-        alert('No se pudo activar el recordatorio. Revisa que las notificaciones y las alarmas estén permitidas.');
+        showToast('No se pudo activar el recordatorio. Revisa que las notificaciones y las alarmas estén permitidas.', 'error');
       }
     }
   });

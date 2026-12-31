@@ -27,12 +27,12 @@ export const useUiStore = create<UiState>()((set) => ({
       toasts: [...state.toasts, { id, message, type }],
     }));
     
-    // Auto-remove after 4 seconds
+    // Los errores duran más: suelen pedir que se haga algo.
     setTimeout(() => {
       set((state) => ({
         toasts: state.toasts.filter((t) => t.id !== id),
       }));
-    }, 4000);
+    }, type === 'error' ? 8000 : 4000);
   },
   removeToast: (id) =>
     set((state) => ({

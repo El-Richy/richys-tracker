@@ -166,12 +166,10 @@ export function taskFire(task: TaskTiming, previous?: TaskTiming, now: Date = ne
   return time && date ? at(date, time.hour, time.minute) : null;
 }
 
+/** Null si no hay aviso o si su hora ya pasó: el formulario ya lo dijo antes de guardar. */
 export function describeTaskReminder(task: TaskTiming, previous?: TaskTiming, now: Date = new Date()): string | null {
   const when = taskFire(task, previous, now);
-  if (!when) return null;
-  return when > now
-    ? `Sonará una sola vez: ${formatFire(when)}`
-    : `Ya pasó (${formatFire(when)}): no volverá a sonar.`;
+  return when && when > now ? `Sonará una sola vez: ${formatFire(when)}` : null;
 }
 
 /** Las próximas veces que suena un hábito. Si ya está hecho, hoy no cuenta. */

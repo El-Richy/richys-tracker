@@ -20,7 +20,6 @@ import java.util.Map;
 final class ReminderStore {
     static final String CHANNEL_ID = "richys-reminders";
     static final String ACTION_FIRE = "com.richys.tracker.REMINDER";
-    static final int CONFIRM_ID = 2147483630;
     private static final String PREFS = "richys_reminders";
 
     private ReminderStore() {}

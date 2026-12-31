@@ -27,6 +27,11 @@ describe('native reminder alarm path', () => {
     assert.match(store, /ReminderSchedule\.next\(/);
   });
 
+  it('confirms a saved reminder inside the app, not in the tray', () => {
+    assert.doesNotMatch(plugin, /ReminderStore\.show\(/);
+    assert.match(js, /showToast\(`Recordatorio activado/);
+  });
+
   it('declares USE_EXACT_ALARM and does not clear the tray', () => {
     assert.match(manifest, /android\.permission\.USE_EXACT_ALARM/);
     assert.doesNotMatch(js, /startNotificationLifecycle|removeAllDeliveredNotifications/);

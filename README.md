@@ -79,7 +79,7 @@ Reiniciar la app borra los datos locales. Hace falta un respaldo ya guardado par
 ## Pruebas
 
 ```bash
-npm test      # node:test, 56 pruebas (rachas, respaldo, recordatorios, gestos, fogata)
+npm test      # node:test, 57 pruebas (rachas, respaldo, recordatorios, gestos, fogata)
 npm run lint
 ```
 
