@@ -55,7 +55,7 @@ export function JournalForm({
     if (confirmDiscard()) onClose();
   }
 
-  async function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(e: ChangeEvent<HTMLInputElement>, fromCamera: boolean) {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
@@ -68,7 +68,8 @@ export function JournalForm({
       try {
         const comprimida = await comprimirImagen(file);
         newFotos.push(comprimida);
-        void saveJpegToGallery(comprimida);
+        // Las que se eligen de la galería ya están ahí.
+        if (fromCamera) void saveJpegToGallery(comprimida);
       } catch (err) {
         console.error('Error procesando imagen:', err);
         setError('No se pudo leer una de las fotos. Prueba con otra.');
@@ -163,8 +164,8 @@ export function JournalForm({
           >
             <Icon name="imagen" className="h-6 w-6" /> Galería
           </button>
-          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileChange} />
-          <input ref={galleryInputRef} type="file" accept="image/*" multiple className="hidden" onChange={handleFileChange} />
+          <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => void handleFileChange(e, true)} />
+          <input ref={galleryInputRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => void handleFileChange(e, false)} />
         </div>
 
         <FormError>{error}</FormError>
